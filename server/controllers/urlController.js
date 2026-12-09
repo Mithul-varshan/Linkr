@@ -24,6 +24,39 @@ const isValidHttpUrl = (value) => {
   }
 };
 
+const resolveBaseUrl = (req) => {
+  if (process.env.BASE_URL) return process.env.BASE_URL;
+
+  const forwardedProto = req.headers["x-forwarded-proto"];
+  const protoValue = Array.isArray(forwardedProto)
+    ? forwardedProto[0]
+    : forwardedProto;
+  const protocol = protoValue?.split(",")[0].trim() || req.protocol;
+
+  const forwardedHost = req.headers["x-forwarded-host"];
+  const hostValue = Array.isArray(forwardedHost)
+    ? forwardedHost[0]
+    : forwardedHost;
+  const host = hostValue?.split(",")[0].trim() || req.get("host");
+
+  return `${protocol}://${host}`;
+};
+
+const parseCachedEntry = (rawValue) => {
+  if (!rawValue) return null;
+  if (rawValue.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(rawValue);
+      if (parsed && parsed.original_url) {
+        return parsed;
+      }
+    } catch {
+      // Fall through to legacy string value
+    }
+  }
+  return { id: null, original_url: rawValue };
+};
+
 const createShortUrl = async (req, res) => {
   try {
     const { original_url, custom_code } = req.body;
@@ -70,10 +103,7 @@ const createShortUrl = async (req, res) => {
     const userId = req.user?.id || null;
     await urlModel.createShortUrl(originalUrl, shortCode, userId);
 
-    const forwardedProto = req.headers["x-forwarded-proto"];
-    const protocol = forwardedProto || req.protocol;
-    const host = req.get("host");
-    const baseUrl = process.env.BASE_URL || `${protocol}://${host}`;
+    const baseUrl = resolveBaseUrl(req);
 
     res.json({
       short_url: `${baseUrl}/${shortCode}`,
@@ -89,18 +119,24 @@ const redirectUrl = async (req, res) => {
     const shortCode = decodeURIComponent(code).trim();
 
     // 1. Check Redis first
-    let cachedUrl = null;
+    let cachedRaw = null;
     if (redisClient && redisClient.isOpen) {
       try {
-        cachedUrl = await redisClient.get(`url:${shortCode}`);
+        cachedRaw = await redisClient.get(`url:${shortCode}`);
       } catch (err) {
         console.warn("Redis GET error:", err.message);
       }
     }
 
-    if (cachedUrl) {
+    const cachedEntry = parseCachedEntry(cachedRaw);
+    if (cachedEntry) {
       console.log("Redis Cache HIT");
-      return res.redirect(cachedUrl);
+      if (cachedEntry.id) {
+        await urlModel.incrementClicks(cachedEntry.id);
+      } else {
+        await urlModel.incrementClicksByCode(shortCode);
+      }
+      return res.redirect(cachedEntry.original_url);
     }
 
     console.log("Redis Cache MISS (or cache offline)");
@@ -129,7 +165,7 @@ const redirectUrl = async (req, res) => {
       try {
         await redisClient.set(
           `url:${shortCode}`,
-          url.original_url,
+          JSON.stringify({ id: url.id, original_url: url.original_url }),
           {
             EX: 3600,
           }
@@ -192,11 +228,21 @@ const deleteMyLink = async (req, res) => {
       return res.status(400).json({ message: "Invalid link id" });
     }
 
+    const existing = await urlModel.getUrlByIdAndUserId(id, userId);
     const result = await urlModel.deleteUrlByIdAndUserId(id, userId);
 
     if (result.affectedRows === 0) {
       return res.status(200).json({ message: "link already deleted" });
     }
+
+    if (existing?.short_code && redisClient && redisClient.isOpen) {
+      try {
+        await redisClient.del(`url:${existing.short_code.trim()}`);
+      } catch (err) {
+        console.warn("Redis DEL error:", err.message);
+      }
+    }
+
     return res.json({ message: "link deleted successfully" });
   } catch (err) {
     return res.status(500).json({ error: err.message });

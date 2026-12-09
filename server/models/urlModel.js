@@ -45,6 +45,12 @@ const getTotalUrlsOverall = async () => {
   return Number(rows[0]?.total_urls || 0);
 };
 
+const getUrlByIdAndUserId = async (id, userId) => {
+  const sql = "select id, short_code from urls where id = ? and user_id = ? limit 1";
+  const [rows] = await db.execute(sql, [id, userId]);
+  return rows[0] || null;
+};
+
 const deleteUrlByIdAndUserId = async (id, userId) => {
   const sql = "delete from urls where id = ? and user_id = ?";
   const [result] = await db.execute(sql, [id, userId]);
@@ -57,6 +63,12 @@ const incrementClicks = async (id) => {
   return result;
 };
 
+const incrementClicksByCode = async (code) => {
+  const sql = "UPDATE urls SET clicks = clicks + 1 WHERE TRIM(short_code) = TRIM(?)";
+  const [result] = await db.execute(sql, [code]);
+  return result;
+};
+
 module.exports = {
   createShortUrl,
   getUrlByCode,
@@ -65,6 +77,8 @@ module.exports = {
   getTotalClicksByUserId,
   getTotalClicksOverall,
   getTotalUrlsOverall,
+  getUrlByIdAndUserId,
   deleteUrlByIdAndUserId,
   incrementClicks,
+  incrementClicksByCode,
 };

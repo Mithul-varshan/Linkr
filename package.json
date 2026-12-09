@@ -12,9 +12,11 @@
     "services/*"
   ],
   "scripts": {
-    "dev": "concurrently -n \"AUTH,SERVER,CLIENT\" -c \"magenta.bold,blue.bold,green.bold\" \"npm run dev --workspace=auth-service\" \"npm run dev --workspace=server\" \"npm run dev --workspace=client\"",
+    "dev": "concurrently -n \"AUTH,URL,GATEWAY,CLIENT\" -c \"magenta.bold,yellow.bold,blue.bold,green.bold\" \"npm run dev --workspace=auth-service\" \"npm run dev --workspace=url-service\" \"npm run dev --workspace=server\" \"npm run dev --workspace=client\"",
     "dev:auth": "npm run dev --workspace=auth-service",
+    "dev:url": "npm run dev --workspace=url-service",
     "dev:server": "npm run dev --workspace=server",
+    "dev:gateway": "npm run dev --workspace=server",
     "dev:client": "npm run dev --workspace=client",
     "build": "npm run build --workspace=client && npm run build --workspace=server",
     "start": "cd server && npm start"
