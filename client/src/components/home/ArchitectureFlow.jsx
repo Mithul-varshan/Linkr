@@ -78,18 +78,21 @@ const FLOWS = [
   {
     id: "shorten",
     label: "Shorten Flow",
+    shortLabel: "Shorten",
     path: ["client", "gateway", "url", "mysql"],
     note: "POST /shorten -> optionalProtect verifies Bearer JWT (if present) -> inserts row in urls.",
   },
   {
     id: "redirect",
     label: "Redirect Flow (Cache-Aside)",
+    shortLabel: "Redirect",
     path: ["client", "gateway", "url", "redis", "mysql"],
     note: "GET /:code -> checks Redis url:{code} -> falls back to MySQL on miss -> warms cache (1h TTL) -> 302 redirect.",
   },
   {
     id: "auth",
     label: "Auth Flow",
+    shortLabel: "Auth",
     path: ["client", "gateway", "auth", "mysql"],
     note: "POST /api/auth/login -> Auth Service checks bcrypt hash in users -> signs JWT.",
   },
@@ -104,9 +107,9 @@ export default function ArchitectureFlow({ isDark }) {
   const SelectedIcon = selectedNode.icon;
 
   return (
-    <section className="space-y-5">
+    <section className="w-full min-w-0 space-y-4 sm:space-y-5">
       <div
-        className={`rounded-[28px] border p-6 sm:p-8 ${
+        className={`w-full min-w-0 rounded-[24px] border p-4 sm:rounded-[28px] sm:p-8 ${
           isDark
             ? "border-zinc-800 bg-zinc-900/75 text-zinc-100"
             : "border-stone-300/80 bg-white/90 text-zinc-900"
@@ -117,7 +120,7 @@ export default function ArchitectureFlow({ isDark }) {
             <div className="inline-flex items-center gap-2 rounded-full border border-[#FF4D00]/30 bg-[#FF4D00]/10 px-3 py-1 font-mono-tech text-[11px] font-semibold uppercase tracking-[0.16em] text-[#FF4D00]">
               <Cpu size={13} /> Live System Blueprint
             </div>
-            <h2 className="font-display mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
+            <h2 className="font-display mt-3 text-xl font-bold tracking-tight sm:text-3xl">
               How Linkr routes every click under the hood
             </h2>
           </div>
@@ -133,7 +136,7 @@ export default function ArchitectureFlow({ isDark }) {
                     setActiveFlow(flow.id);
                     setActiveNode(flow.path[1]);
                   }}
-                  className={`rounded-full px-3.5 py-1.5 font-mono-tech text-xs font-semibold transition-all ${
+                  className={`rounded-full px-3.5 py-2 font-mono-tech text-xs font-semibold transition-all sm:py-1.5 ${
                     active
                       ? "bg-[#FF4D00] text-white shadow-[0_8px_20px_rgba(255,77,0,0.28)]"
                       : isDark
@@ -141,7 +144,8 @@ export default function ArchitectureFlow({ isDark }) {
                         : "border border-stone-300 bg-stone-50 text-zinc-600 hover:text-zinc-900"
                   }`}
                 >
-                  {flow.label}
+                  <span className="sm:hidden">{flow.shortLabel}</span>
+                  <span className="hidden sm:inline">{flow.label}</span>
                 </button>
               );
             })}
@@ -158,7 +162,7 @@ export default function ArchitectureFlow({ isDark }) {
           {currentFlow.note}
         </p>
 
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {NODES.map((node) => {
             const Icon = node.icon;
             const inFlow = currentFlow.path.includes(node.id);
@@ -253,7 +257,7 @@ export default function ArchitectureFlow({ isDark }) {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
           {
             icon: ShieldCheck,

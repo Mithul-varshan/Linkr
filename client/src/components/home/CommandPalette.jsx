@@ -154,7 +154,7 @@ export default function CommandPalette({
     .slice(0, 5);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh]">
+    <div className="fixed inset-0 z-50 flex items-start justify-center px-3 pt-4 sm:px-4 sm:pt-[12vh]">
       <button
         type="button"
         onClick={handleClose}
@@ -181,7 +181,7 @@ export default function CommandPalette({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Type a command or search your short links..."
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-500"
+            className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-zinc-500 sm:text-sm"
           />
           <button
             type="button"

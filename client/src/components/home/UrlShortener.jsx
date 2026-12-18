@@ -189,7 +189,7 @@ export default function UrlShortener({
 
   return (
     <div
-      className={`relative flex h-full flex-col justify-between overflow-hidden rounded-[28px] border p-6 sm:p-7 backdrop-blur-xl transition-colors ${
+      className={`relative flex h-full w-full min-w-0 flex-col justify-between overflow-hidden rounded-[24px] border p-4 backdrop-blur-xl transition-colors sm:rounded-[28px] sm:p-7 ${
         isDark
           ? "border-zinc-800 bg-zinc-900/75 text-zinc-100"
           : "border-stone-300/80 bg-white/90 text-zinc-900 shadow-[0_24px_60px_rgba(15,23,42,0.06)]"
@@ -228,31 +228,32 @@ export default function UrlShortener({
         </div>
 
         {/* Title */}
-        <div className="mt-5">
-          <h1 className="font-display text-3xl font-bold leading-[1.05] tracking-tight sm:text-4xl lg:text-[2.6rem]">
+        <div className="mt-4 sm:mt-5">
+          <h1 className="font-display text-[1.65rem] font-bold leading-[1.08] tracking-tight sm:text-4xl lg:text-[2.6rem]">
             Compress long URLs into{" "}
             <span className="text-[#FF4D00]">trackable signals.</span>
           </h1>
-          <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-zinc-500">
+          <p className="mt-2 max-w-xl text-xs leading-relaxed text-zinc-500 sm:mt-2.5 sm:text-sm">
             Instant short codes, custom campaign slugs, and scannable QR assets—served from
             Redis edge cache with MySQL telemetry.
           </p>
         </div>
 
         {/* Input Console */}
-        <div className="mt-6 space-y-3">
+        <div className="mt-5 space-y-3 sm:mt-6">
           <div
-            className={`flex flex-col gap-2.5 rounded-2xl border p-2 transition-all focus-within:border-[#FF4D00] focus-within:ring-2 focus-within:ring-[#FF4D00]/20 sm:flex-row sm:items-center ${
+            className={`flex flex-col gap-2 rounded-2xl border p-2 transition-all focus-within:border-[#FF4D00] focus-within:ring-2 focus-within:ring-[#FF4D00]/20 sm:flex-row sm:items-center sm:gap-2.5 ${
               isDark
                 ? "border-zinc-800 bg-zinc-950/90"
                 : "border-stone-300 bg-stone-50/90"
             }`}
           >
-            <div className="flex min-w-0 flex-1 items-center gap-3 px-2.5 py-1.5">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 sm:gap-3 sm:px-2.5">
               <Link2 size={18} className="shrink-0 text-[#FF4D00]" />
               <input
                 ref={inputRef}
                 type="text"
+                size={1}
                 inputMode="url"
                 value={url}
                 onChange={(e) => {
@@ -260,8 +261,8 @@ export default function UrlShortener({
                   if (notice.text) setNotice({ type: "", text: "" });
                 }}
                 onKeyDown={(e) => e.key === "Enter" && handleShorten()}
-                placeholder="https://your-long-destination.com/campaign..."
-                className="min-w-0 flex-1 bg-transparent font-mono-tech text-xs outline-none placeholder:text-zinc-500 sm:text-sm"
+                placeholder="Paste destination URL..."
+                className="w-full min-w-0 flex-1 bg-transparent font-mono-tech text-base outline-none placeholder:text-zinc-500 sm:text-sm"
               />
             </div>
 
@@ -269,7 +270,7 @@ export default function UrlShortener({
               type="button"
               onClick={handleShorten}
               disabled={isSubmitting}
-              className="inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FF4D00] px-5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(255,77,0,0.28)] transition-all hover:bg-[#e64500] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex min-h-[44px] w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FF4D00] px-5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(255,77,0,0.28)] transition-all hover:bg-[#e64500] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 sm:h-11 sm:w-auto"
             >
               {isSubmitting ? (
                 <>
@@ -299,11 +300,12 @@ export default function UrlShortener({
               </span>
               <input
                 type="text"
+                size={1}
                 value={customCode}
                 onChange={(e) => setCustomCode(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleShorten()}
                 placeholder="launch-2026"
-                className="min-w-[140px] flex-1 bg-transparent font-mono-tech text-xs font-semibold outline-none placeholder:text-zinc-500 sm:text-sm"
+                className="w-full min-w-[100px] flex-1 bg-transparent font-mono-tech text-base font-semibold outline-none placeholder:text-zinc-500 sm:text-sm"
               />
               <span className="font-mono-tech text-[10px] text-zinc-500">
                 3–50 chars · a-z 0-9 _ -
@@ -388,18 +390,18 @@ export default function UrlShortener({
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
               <button
                 type="button"
                 onClick={() => onCopy?.(shortened.short, "Short link copied")}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-bold text-zinc-950 transition-colors hover:bg-zinc-200"
+                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-white px-3 text-xs font-bold text-zinc-950 transition-colors hover:bg-zinc-200 sm:h-9 sm:flex-initial"
               >
                 <Copy size={13} /> Copy
               </button>
               <button
                 type="button"
                 onClick={() => setShowQr((v) => !v)}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors sm:h-9 ${
                   showQr
                     ? "border-[#FF4D00]/50 bg-[#FF4D00]/15 text-[#FF4D00]"
                     : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:text-white"
@@ -413,7 +415,7 @@ export default function UrlShortener({
                 onClick={() =>
                   window.open(shortened.short, "_blank", "noopener,noreferrer")
                 }
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-300 transition-colors hover:text-white"
+                className="inline-flex min-h-[40px] w-10 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-300 transition-colors hover:text-white sm:h-9 sm:w-9"
                 aria-label="Open short link"
               >
                 <ArrowUpRight size={15} />

@@ -225,18 +225,19 @@ export default function HomePage({
   }, [userLinks]);
 
   const navItems = [
-    { id: "studio", label: "Studio", icon: Sparkles },
+    { id: "studio", label: "Studio", mobileLabel: "Studio", icon: Sparkles },
     {
       id: "vault",
       label: isAuthenticated ? `Vault (${userLinks.length})` : "Vault",
+      mobileLabel: isAuthenticated ? `Vault (${userLinks.length})` : "Vault",
       icon: Layers,
     },
-    { id: "architecture", label: "Architecture", icon: Workflow },
+    { id: "architecture", label: "Architecture", mobileLabel: "Trace", icon: Workflow },
   ];
 
   return (
     <main
-      className={`relative min-h-screen overflow-x-hidden transition-colors duration-300 ${
+      className={`relative min-h-screen w-full overflow-x-clip transition-colors duration-300 ${
         isDark
           ? "bg-[#09090b] bg-studio-grid-dark text-zinc-100"
           : "bg-[#f4f3ef] bg-studio-grid-light text-zinc-900"
@@ -282,30 +283,30 @@ export default function HomePage({
       />
 
       {/* Floating Top Command Rail */}
-      <header className="sticky top-0 z-30 mx-auto max-w-7xl px-4 pt-4 sm:px-6">
+      <header className="sticky top-0 z-30 mx-auto w-full max-w-7xl px-3 pt-3 sm:px-6 sm:pt-4">
         <div
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 backdrop-blur-2xl sm:px-4 ${
+          className={`flex w-full items-center justify-between gap-2 rounded-2xl border px-2.5 py-2 backdrop-blur-2xl sm:px-4 sm:py-2.5 ${
             isDark
-              ? "border-zinc-800/90 bg-zinc-950/80 shadow-[0_16px_40px_rgba(0,0,0,0.4)]"
-              : "border-stone-300/80 bg-white/85 shadow-[0_16px_40px_rgba(15,23,42,0.06)]"
+              ? "border-zinc-800/90 bg-zinc-950/85 shadow-[0_16px_40px_rgba(0,0,0,0.4)]"
+              : "border-stone-300/80 bg-white/90 shadow-[0_16px_40px_rgba(15,23,42,0.06)]"
           }`}
         >
           {/* Brand */}
           <button
             type="button"
             onClick={() => setActiveView("studio")}
-            className="flex items-center gap-2.5 text-left"
+            className="flex min-w-0 shrink-0 items-center gap-2 text-left sm:gap-2.5"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF4D00] text-white shadow-[0_8px_20px_rgba(255,77,0,0.28)]">
-              <Link2 size={17} strokeWidth={2.5} />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#FF4D00] text-white shadow-[0_8px_20px_rgba(255,77,0,0.28)] sm:h-9 sm:w-9">
+              <Link2 size={16} strokeWidth={2.5} />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <span className="font-display text-base font-bold tracking-tight">
                   Linkr
                 </span>
                 <span
-                  className={`rounded-md px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold ${
+                  className={`hidden rounded-md px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold sm:inline-block ${
                     isDark
                       ? "bg-zinc-800 text-zinc-400"
                       : "bg-stone-200 text-zinc-600"
@@ -321,10 +322,10 @@ export default function HomePage({
             </div>
           </button>
 
-          {/* Segmented View Switcher */}
+          {/* Desktop Segmented View Switcher */}
           <nav
             aria-label="Workspace views"
-            className={`flex items-center gap-1 rounded-xl p-1 ${
+            className={`hidden items-center gap-1 rounded-xl p-1 md:flex ${
               isDark ? "bg-zinc-900" : "bg-stone-200/70"
             }`}
           >
@@ -354,24 +355,26 @@ export default function HomePage({
           </nav>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              className={`hidden items-center gap-1.5 rounded-xl border px-2.5 py-1.5 font-mono-tech text-[11px] transition-colors md:inline-flex ${
+              className={`hidden h-9 items-center justify-center gap-1.5 rounded-xl border px-2.5 font-mono-tech text-[11px] transition-colors sm:inline-flex ${
                 isDark
                   ? "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white"
                   : "border-stone-300 bg-stone-100 text-zinc-600 hover:text-zinc-950"
               }`}
+              aria-label="Open Command Bar"
               title="Open Command Bar (Ctrl/Cmd + K)"
             >
-              <Command size={12} /> K
+              <Command size={13} />
+              <span>K</span>
             </button>
 
             <button
               type="button"
               onClick={() => setIsDark((d) => !d)}
-              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition-colors sm:h-9 sm:w-9 ${
                 isDark
                   ? "border-zinc-800 bg-zinc-900 text-zinc-300 hover:text-white"
                   : "border-stone-300 bg-stone-100 text-zinc-700 hover:text-zinc-950"
@@ -379,7 +382,7 @@ export default function HomePage({
               aria-label="Toggle theme"
               title="Switch Studio Theme"
             >
-              {isDark ? <Sun size={15} /> : <Moon size={15} />}
+              {isDark ? <Sun size={14} /> : <Moon size={14} />}
             </button>
 
             {!isAuthenticated ? (
@@ -387,7 +390,7 @@ export default function HomePage({
                 <button
                   type="button"
                   onClick={onLoginClick}
-                  className={`rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                  className={`whitespace-nowrap shrink-0 rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors sm:px-3 ${
                     isDark
                       ? "text-zinc-300 hover:bg-zinc-900 hover:text-white"
                       : "text-zinc-700 hover:bg-stone-200/70 hover:text-zinc-950"
@@ -398,13 +401,13 @@ export default function HomePage({
                 <button
                   type="button"
                   onClick={onSignupClick}
-                  className="rounded-xl bg-[#FF4D00] px-3.5 py-2 text-xs font-bold text-white shadow-[0_8px_20px_rgba(255,77,0,0.25)] transition-colors hover:bg-[#e64500]"
+                  className="whitespace-nowrap shrink-0 rounded-xl bg-[#FF4D00] px-3 py-2 text-xs font-bold text-white shadow-[0_8px_20px_rgba(255,77,0,0.25)] transition-colors hover:bg-[#e64500] sm:px-3.5"
                 >
-                  Get started
+                  Start
                 </button>
               </>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                 <span
                   className={`hidden max-w-[140px] truncate rounded-xl border px-2.5 py-1.5 font-mono-tech text-[11px] sm:inline-block ${
                     isDark
@@ -418,7 +421,7 @@ export default function HomePage({
                 <button
                   type="button"
                   onClick={onLogout}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`whitespace-nowrap shrink-0 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors sm:px-3 ${
                     isDark
                       ? "border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white"
                       : "border-stone-300 bg-white text-zinc-700 hover:bg-stone-100"
@@ -432,13 +435,49 @@ export default function HomePage({
         </div>
       </header>
 
+      {/* Mobile Floating Bottom App Dock */}
+      <nav
+        aria-label="Mobile workspace navigation"
+        className="fixed bottom-3.5 left-1/2 z-40 w-[calc(100%-1.5rem)] max-w-sm -translate-x-1/2 md:hidden"
+      >
+        <div
+          className={`grid grid-cols-3 gap-1 rounded-2xl border p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.28)] backdrop-blur-2xl ${
+            isDark
+              ? "border-zinc-800 bg-zinc-950/90"
+              : "border-stone-300/90 bg-white/90"
+          }`}
+        >
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeView === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveView(item.id)}
+                className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition-all ${
+                  active
+                    ? "bg-[#FF4D00] text-white shadow-[0_6px_16px_rgba(255,77,0,0.3)]"
+                    : isDark
+                      ? "text-zinc-400 active:bg-zinc-900"
+                      : "text-zinc-600 active:bg-stone-100"
+                }`}
+              >
+                <Icon size={14} className="shrink-0" />
+                <span className="truncate">{item.mobileLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
       {/* Main Workspace Stage */}
-      <div className="relative z-10 mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="relative z-10 mx-auto w-full max-w-7xl px-3 py-4 sm:px-6 sm:py-8">
         {activeView === "studio" && (
-          <div className="space-y-5">
+          <div className="space-y-4 sm:space-y-5">
             {/* Top Bento Row: Link Forge (7 cols) + Obsidian Telemetry Card (5 cols) */}
-            <div className="grid gap-5 lg:grid-cols-12">
-              <div className="lg:col-span-7">
+            <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
+              <div className="min-w-0 w-full lg:col-span-7">
                 <UrlShortener
                   isDark={isDark}
                   inputRef={composerInputRef}
@@ -452,47 +491,49 @@ export default function HomePage({
               </div>
 
               {/* High-Contrast Telemetry Bento Cell */}
-              <div className="flex flex-col justify-between rounded-[28px] border border-zinc-800 bg-zinc-950 p-6 text-zinc-100 shadow-[0_24px_60px_rgba(0,0,0,0.22)] lg:col-span-5 sm:p-7">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] font-semibold uppercase tracking-[0.18em] text-[#FF4D00]">
-                      <Activity size={13} /> Live Telemetry
+              <div className="flex min-w-0 w-full flex-col justify-between rounded-[24px] border border-zinc-800 bg-zinc-950 p-4 text-zinc-100 shadow-[0_24px_60px_rgba(0,0,0,0.22)] sm:rounded-[28px] sm:p-7 lg:col-span-5">
+                <div className="min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] font-semibold uppercase tracking-[0.16em] text-[#FF4D00]">
+                      <Activity size={13} className="shrink-0" /> Live Telemetry
                     </span>
-                    <span className="rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-0.5 font-mono-tech text-[10px] text-zinc-400">
+                    <span className="shrink-0 rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-0.5 font-mono-tech text-[10px] text-zinc-400">
                       REDIS + MYSQL
                     </span>
                   </div>
 
-                  <div className="mt-5 grid grid-cols-2 gap-3">
-                    <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-4">
-                      <p className="font-mono-tech text-[10px] uppercase tracking-wider text-zinc-400">
+                  <div className="mt-4 grid grid-cols-2 gap-2.5 sm:mt-5 sm:gap-3">
+                    <div className="min-w-0 rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-3 sm:p-4">
+                      <p className="truncate font-mono-tech text-[10px] uppercase tracking-wider text-zinc-400">
                         Global Links
                       </p>
-                      <p className="font-display mt-1.5 text-3xl font-bold tracking-tight text-white">
+                      <p className="font-display mt-1 text-2xl font-bold tracking-tight text-white sm:mt-1.5 sm:text-3xl">
                         {totalShortened === null
                           ? "—"
                           : totalShortened.toLocaleString()}
                       </p>
                     </div>
 
-                    <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-4">
-                      <p className="font-mono-tech text-[10px] uppercase tracking-wider text-zinc-400">
+                    <div className="min-w-0 rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-3 sm:p-4">
+                      <p className="truncate font-mono-tech text-[10px] uppercase tracking-wider text-zinc-400">
                         Global Clicks
                       </p>
-                      <p className="font-display mt-1.5 text-3xl font-bold tracking-tight text-white">
+                      <p className="font-display mt-1 text-2xl font-bold tracking-tight text-white sm:mt-1.5 sm:text-3xl">
                         {totalClicks === null ? "—" : totalClicks.toLocaleString()}
                       </p>
                     </div>
                   </div>
 
                   {/* Sparkline & Personal Velocity */}
-                  <div className="mt-4 rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4">
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
-                        <TrendingUp size={14} className="text-[#FF4D00]" />
-                        {isAuthenticated ? "Your Click Distribution" : "Redirect Signal"}
+                  <div className="mt-4 rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-3.5 sm:p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex min-w-0 items-center gap-1.5 truncate text-xs font-semibold text-zinc-300">
+                        <TrendingUp size={14} className="shrink-0 text-[#FF4D00]" />
+                        <span className="truncate">
+                          {isAuthenticated ? "Your Click Distribution" : "Redirect Signal"}
+                        </span>
                       </span>
-                      <span className="font-mono-tech text-xs font-bold text-white">
+                      <span className="shrink-0 font-mono-tech text-xs font-bold text-white">
                         {isAuthenticated
                           ? `${userClicks.toLocaleString()} clicks`
                           : "302 Edge"}
@@ -505,8 +546,8 @@ export default function HomePage({
                 </div>
 
                 {/* Bottom Spotlight inside Telemetry Card */}
-                <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/80 px-4 py-3">
-                  <div className="min-w-0">
+                <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/80 px-3.5 py-3 sm:px-4">
+                  <div className="min-w-0 flex-1">
                     <p className="font-mono-tech text-[10px] uppercase tracking-wider text-zinc-400">
                       {topLink ? "Top Performing Slug" : "System Stack"}
                     </p>
@@ -564,7 +605,7 @@ export default function HomePage({
       </div>
 
       {/* Minimal Studio Status Footer */}
-      <footer className="relative z-10 mx-auto max-w-7xl px-4 pb-8 pt-2 sm:px-6">
+      <footer className="relative z-10 mx-auto max-w-7xl px-3 pb-24 pt-2 sm:px-6 md:pb-8">
         <div
           className={`flex flex-col items-start justify-between gap-3 border-t pt-5 font-mono-tech text-[11px] text-zinc-500 sm:flex-row sm:items-center ${
             isDark ? "border-zinc-800/80" : "border-stone-300/80"

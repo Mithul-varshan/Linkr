@@ -94,7 +94,7 @@ export default function LoginModel({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
+    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6">
       <button
         type="button"
         className="absolute inset-0 cursor-default bg-black/60 backdrop-blur-md"
@@ -103,7 +103,7 @@ export default function LoginModel({
       />
 
       <div
-        className={`relative w-full max-w-[420px] overflow-hidden rounded-[28px] border p-6 shadow-[0_30px_90px_rgba(0,0,0,0.45)] backdrop-blur-2xl sm:p-7 ${
+        className={`relative max-h-[92vh] w-full max-w-[420px] overflow-y-auto rounded-t-[28px] border p-5 shadow-[0_30px_90px_rgba(0,0,0,0.45)] backdrop-blur-2xl sm:rounded-[28px] sm:p-7 ${
           isDark
             ? "border-zinc-800 bg-zinc-950/95 text-zinc-100"
             : "border-stone-300 bg-white/95 text-zinc-900"
@@ -171,7 +171,7 @@ export default function LoginModel({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full bg-transparent text-sm outline-none placeholder:text-zinc-500"
+                className="w-full bg-transparent text-base outline-none placeholder:text-zinc-500 sm:text-sm"
               />
             </div>
           </div>
@@ -194,7 +194,7 @@ export default function LoginModel({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                className="w-full bg-transparent pr-8 text-sm outline-none placeholder:text-zinc-500"
+                className="w-full bg-transparent pr-8 text-base outline-none placeholder:text-zinc-500 sm:text-sm"
               />
               <button
                 type="button"
