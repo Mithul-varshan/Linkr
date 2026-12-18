@@ -1,114 +1,77 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowRight,
-  BarChart3,
+  AlertCircle,
+  ArrowUpRight,
+  Check,
   Copy,
-  ExternalLink,
+  Download,
   Globe2,
   Link2,
-  Lock,
-  ShieldCheck,
+  Loader2,
   QrCode,
-  Download,
+  SlidersHorizontal,
+  Sparkles,
+  Terminal,
 } from "lucide-react";
 import QRCode from "qrcode";
 import { API_BASE_URL } from "../../config/api";
 
+const extractHost = (value) => {
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+};
+
 export default function UrlShortener({
+  isDark,
+  inputRef,
   onCopy,
   isAuthenticated,
   token,
-  onRequireLogin,
   onSignupClick,
   onAuthExpired,
+  onLinkCreated,
 }) {
   const [url, setUrl] = useState("");
   const [customCode, setCustomCode] = useState("");
   const [useCustom, setUseCustom] = useState(false);
   const [shortened, setShortened] = useState(null);
-  const [authNotice, setAuthNotice] = useState("");
-  const [totalShortened, setTotalShortened] = useState(null);
-  const [totalClicks, setTotalClicks] = useState(null);
+  const [notice, setNotice] = useState({ type: "", text: "" });
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState(null);
-  const [showQr, setShowQr] = useState(false);
+  const [showQr, setShowQr] = useState(true);
+
+  const liveHost = useMemo(() => extractHost(url), [url]);
 
   useEffect(() => {
-    if (!shortened?.short) {
-      setQrDataUrl(null);
-      setShowQr(false);
-      return;
-    }
+    if (!shortened?.short) return undefined;
+    let cancelled = false;
 
     QRCode.toDataURL(shortened.short, {
       width: 240,
       margin: 1,
-      color: { dark: "#000000", light: "#ffffff" },
+      color: { dark: "#09090b", light: "#ffffff" },
     })
-      .then(setQrDataUrl)
+      .then((dataUrl) => {
+        if (!cancelled) setQrDataUrl(dataUrl);
+      })
       .catch((err) => console.error("QR generation failed:", err));
+
+    return () => {
+      cancelled = true;
+    };
   }, [shortened]);
 
   const handleDownloadQr = () => {
     if (!qrDataUrl) return;
     const link = document.createElement("a");
     link.href = qrDataUrl;
-    link.download = "qr-code.png";
+    link.download = "linkr-qr.png";
     link.click();
   };
-
-  useEffect(() => {
-    const loadTotalShortened = async () => {
-      try {
-        const response = await fetch(`${API_BASE_URL}/stats/shortened`);
-
-        const data = await response.json();
-        if (!response.ok) {
-          setTotalShortened(0);
-          return;
-        }
-
-        setTotalShortened(Number(data.totalUrls || 0));
-      } catch {
-        setTotalShortened(0);
-      }
-    };
-
-    loadTotalShortened();
-  }, []);
-
-  useEffect(() => {
-    const loadTotalClicks = async () => {
-      try {
-        const response = await fetch(`${API_BASE_URL}/stats/clicks`);
-
-        const data = await response.json();
-        if (!response.ok) {
-          setTotalClicks(0);
-          return;
-        }
-
-        setTotalClicks(Number(data.totalClicks || 0));
-      } catch {
-        setTotalClicks(0);
-      }
-    };
-
-    loadTotalClicks();
-  }, []);
-
-  const heroStats = [
-    {
-      value:
-        totalShortened === null ? "Loading" : totalShortened.toLocaleString(),
-      label: "Links Shortened",
-    },
-    {
-      value: totalClicks === null ? "Loading" : totalClicks.toLocaleString(),
-      label: "Total Clicks",
-    },
-    { value: "Free", label: "To get started" },
-    { value: "QR", label: "Codes included" },
-  ];
 
   const handleAuthFailure = (message) => {
     const normalized = (message || "").toLowerCase();
@@ -122,7 +85,6 @@ export default function UrlShortener({
       onAuthExpired?.();
       return true;
     }
-
     return false;
   };
 
@@ -130,13 +92,16 @@ export default function UrlShortener({
     const trimmedUrl = url.trim();
 
     if (!trimmedUrl) {
-      setAuthNotice("Please enter a URL.");
+      setNotice({ type: "error", text: "Paste a destination URL to forge a short link." });
       return;
     }
 
     try {
       if (!/^https?:\/\//i.test(trimmedUrl)) {
-        setAuthNotice("Please enter a valid URL (e.g. https://example.com).");
+        setNotice({
+          type: "error",
+          text: "URL must begin with http:// or https://",
+        });
         return;
       }
 
@@ -153,19 +118,22 @@ export default function UrlShortener({
         (hostname !== "localhost" && !isIpv4 && !hasPublicDomain) ||
         (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:")
       ) {
-        setAuthNotice("Please enter a valid URL (e.g. https://example.com).");
+        setNotice({
+          type: "error",
+          text: "Enter a valid domain, localhost, or IPv4 URL.",
+        });
         return;
       }
     } catch {
-      setAuthNotice("Please enter a valid http:// or https:// URL.");
+      setNotice({
+        type: "error",
+        text: "Please enter a valid http:// or https:// URL.",
+      });
       return;
     }
 
-    setAuthNotice(
-      isAuthenticated
-        ? ""
-        : "You can create this link without logging in. Log in to save it to Recent Links.",
-    );
+    setNotice({ type: "", text: "" });
+    setIsSubmitting(true);
 
     try {
       const payload = { original_url: trimmedUrl };
@@ -185,171 +153,295 @@ export default function UrlShortener({
       const data = await response.json();
       if (!response.ok) {
         if (!handleAuthFailure(data.message)) {
-          setAuthNotice(data.message || "Unable to shorten URL");
+          setNotice({
+            type: "error",
+            text: data.message || "Unable to shorten URL",
+          });
         }
         return;
       }
 
       setShortened({
         short: data.short_url,
-        original: url,
+        original: trimmedUrl,
       });
+      setShowQr(true);
       setCustomCode("");
       setUseCustom(false);
-    } catch (error) {
-      setAuthNotice("Unable to connect to server");
-      console.log("Error: ", error);
+      setNotice(
+        isAuthenticated
+          ? { type: "success", text: "Saved to your Link Vault." }
+          : {
+              type: "info",
+              text: "Link ready. Sign in anytime to save and track links in your Vault.",
+            },
+      );
+      onLinkCreated?.(data.short_url);
+    } catch {
+      setNotice({
+        type: "error",
+        text: "Unable to connect to the Linkr gateway.",
+      });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleCopy = () => {
-    if (!shortened?.short) return;
-    onCopy?.(shortened.short);
-  };
-
   return (
-    <section className="mx-auto flex w-full max-w-5xl flex-col items-center px-4 pb-6 pt-6 text-center sm:px-6">
-      <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200/15 bg-emerald-300/10 px-4 py-2 text-[11px] font-bold text-emerald-200 shadow-[0_0_0_1px_rgba(52,211,153,0.03)] backdrop-blur sm:text-xs">
-        <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.65)]" />
-        Free to try · No credit card required
-      </div>
+    <div
+      className={`relative flex h-full flex-col justify-between overflow-hidden rounded-[28px] border p-6 sm:p-7 backdrop-blur-xl transition-colors ${
+        isDark
+          ? "border-zinc-800 bg-zinc-900/75 text-zinc-100"
+          : "border-stone-300/80 bg-white/90 text-zinc-900 shadow-[0_24px_60px_rgba(15,23,42,0.06)]"
+      }`}
+    >
+      <div>
+        {/* Card Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#FF4D00]/25 bg-[#FF4D00]/10 px-3 py-1 font-mono-tech text-[11px] font-semibold uppercase tracking-[0.16em] text-[#FF4D00]">
+            <Sparkles size={12} /> Link Forge
+          </div>
 
-      <div className="mt-10 max-w-3xl">
-        <h1 className="text-5xl font-black leading-[0.95] tracking-tight text-white sm:text-6xl lg:text-7xl">
-          Make every link
-          <br />
-          <span className="text-emerald-300">work harder.</span>
-        </h1>
-        <p className="mx-auto mt-6 max-w-2xl text-sm leading-7 text-slate-400 sm:text-lg">
-          Create clean short links, memorable custom slugs, and QR codes in
-          seconds. Keep every share organized and see what gets clicked.
-        </p>
-      </div>
-
-      {!isAuthenticated && (
-        <div className="mt-8 w-full max-w-3xl rounded-full border border-white/10 bg-[#10201b]/80 px-4 py-2 text-[11px] text-slate-300 sm:text-xs backdrop-blur">
-          <div className="flex items-center justify-center gap-2">
-            <Lock size={13} />
-            <span>
-              Shorten a link now. Create an account when you want to save and manage it.
+          <div className="flex items-center gap-2">
+            {liveHost && (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono-tech text-[11px] ${
+                  isDark
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                    : "border-emerald-600/20 bg-emerald-50 text-emerald-700"
+                }`}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                {liveHost}
+              </span>
+            )}
+            <span
+              className={`hidden items-center gap-1 rounded-full border px-2.5 py-1 font-mono-tech text-[11px] sm:inline-flex ${
+                isDark
+                  ? "border-zinc-800 bg-zinc-950 text-zinc-400"
+                  : "border-stone-200 bg-stone-100 text-zinc-600"
+              }`}
+            >
+              <Terminal size={11} /> ⌘K
             </span>
           </div>
         </div>
-      )}
 
-      <div className="mt-4 w-full max-w-3xl space-y-3">
-        <div className="flex flex-col gap-3 rounded-[24px] border border-emerald-200/20 bg-[#f5f5e9] px-3 py-3 shadow-[0_30px_90px_rgba(0,0,0,0.34)] sm:flex-row sm:items-center sm:px-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-900">
-            <Link2 size={18} />
-          </div>
-          <input
-            type="text"
-            inputMode="url"
-            value={url}
-            onChange={(e) => {
-              setUrl(e.target.value);
-              if (authNotice) setAuthNotice("");
-            }}
-            onKeyDown={(e) => e.key === "Enter" && handleShorten()}
-            placeholder="Paste your long URL here..."
-            className="min-w-0 flex-1 bg-transparent px-1 text-sm text-slate-900 outline-none placeholder:text-slate-500 sm:text-base"
-          />
-          <button
-            onClick={handleShorten}
-            className="inline-flex min-w-[148px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-extrabold text-white shadow-[0_10px_24px_rgba(4,120,87,0.24)] transition-colors hover:bg-emerald-800"
+        {/* Title */}
+        <div className="mt-5">
+          <h1 className="font-display text-3xl font-bold leading-[1.05] tracking-tight sm:text-4xl lg:text-[2.6rem]">
+            Compress long URLs into{" "}
+            <span className="text-[#FF4D00]">trackable signals.</span>
+          </h1>
+          <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-zinc-500">
+            Instant short codes, custom campaign slugs, and scannable QR assets—served from
+            Redis edge cache with MySQL telemetry.
+          </p>
+        </div>
+
+        {/* Input Console */}
+        <div className="mt-6 space-y-3">
+          <div
+            className={`flex flex-col gap-2.5 rounded-2xl border p-2 transition-all focus-within:border-[#FF4D00] focus-within:ring-2 focus-within:ring-[#FF4D00]/20 sm:flex-row sm:items-center ${
+              isDark
+                ? "border-zinc-800 bg-zinc-950/90"
+                : "border-stone-300 bg-stone-50/90"
+            }`}
           >
-            Shorten URL <ArrowRight size={14} />
-          </button>
+            <div className="flex min-w-0 flex-1 items-center gap-3 px-2.5 py-1.5">
+              <Link2 size={18} className="shrink-0 text-[#FF4D00]" />
+              <input
+                ref={inputRef}
+                type="text"
+                inputMode="url"
+                value={url}
+                onChange={(e) => {
+                  setUrl(e.target.value);
+                  if (notice.text) setNotice({ type: "", text: "" });
+                }}
+                onKeyDown={(e) => e.key === "Enter" && handleShorten()}
+                placeholder="https://your-long-destination.com/campaign..."
+                className="min-w-0 flex-1 bg-transparent font-mono-tech text-xs outline-none placeholder:text-zinc-500 sm:text-sm"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleShorten}
+              disabled={isSubmitting}
+              className="inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FF4D00] px-5 text-sm font-bold text-white shadow-[0_10px_24px_rgba(255,77,0,0.28)] transition-all hover:bg-[#e64500] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 size={15} className="animate-spin" />
+                  <span>Forging...</span>
+                </>
+              ) : (
+                <>
+                  <span>Shorten</span>
+                  <ArrowUpRight size={15} />
+                </>
+              )}
+            </button>
+          </div>
+
+          {/* Custom Slug Drawer */}
+          {useCustom && (
+            <div
+              className={`flex flex-wrap items-center gap-2 rounded-2xl border px-3.5 py-2.5 ${
+                isDark
+                  ? "border-zinc-800 bg-zinc-950/70"
+                  : "border-stone-300/90 bg-stone-100/70"
+              }`}
+            >
+              <span className="font-mono-tech text-xs text-zinc-500">
+                {API_BASE_URL || "linkr.app"}/
+              </span>
+              <input
+                type="text"
+                value={customCode}
+                onChange={(e) => setCustomCode(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleShorten()}
+                placeholder="launch-2026"
+                className="min-w-[140px] flex-1 bg-transparent font-mono-tech text-xs font-semibold outline-none placeholder:text-zinc-500 sm:text-sm"
+              />
+              <span className="font-mono-tech text-[10px] text-zinc-500">
+                3–50 chars · a-z 0-9 _ -
+              </span>
+            </div>
+          )}
+
+          {/* Action Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <button
+              type="button"
+              onClick={() => setUseCustom((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono-tech text-[11px] font-medium transition-colors ${
+                useCustom
+                  ? "border-[#FF4D00]/40 bg-[#FF4D00]/10 text-[#FF4D00]"
+                  : isDark
+                    ? "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
+                    : "border-stone-300 bg-stone-100 text-zinc-600 hover:text-zinc-900"
+              }`}
+            >
+              <SlidersHorizontal size={11} />
+              {useCustom ? "Custom slug enabled" : "Add custom slug"}
+            </button>
+
+            {!isAuthenticated && onSignupClick && (
+              <button
+                type="button"
+                onClick={onSignupClick}
+                className="font-mono-tech text-[11px] font-semibold text-zinc-500 transition-colors hover:text-[#FF4D00]"
+              >
+                Create free account to save links →
+              </button>
+            )}
+          </div>
         </div>
 
-        {useCustom && (
-          <div className="flex items-center gap-3 rounded-[22px] border border-white/10 bg-white/[0.04] px-4 py-3 backdrop-blur-xl">
-            <span className="shrink-0 text-xs font-medium text-slate-400">
-              {API_BASE_URL}/
-            </span>
-            <input
-              type="text"
-              value={customCode}
-              onChange={(e) => setCustomCode(e.target.value)}
-              placeholder="custom-code"
-              className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-slate-500"
-            />
+        {/* Notice */}
+        {notice.text && (
+          <div
+            className={`mt-4 flex items-center gap-2 rounded-2xl border px-3.5 py-2.5 text-xs ${
+              notice.type === "error"
+                ? "border-red-500/30 bg-red-500/10 text-red-400"
+                : notice.type === "success"
+                  ? isDark
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                    : "border-emerald-600/25 bg-emerald-50 text-emerald-700"
+                  : isDark
+                    ? "border-zinc-800 bg-zinc-950 text-zinc-300"
+                    : "border-stone-300 bg-stone-100 text-zinc-700"
+            }`}
+          >
+            {notice.type === "error" ? (
+              <AlertCircle size={14} className="shrink-0" />
+            ) : (
+              <Check size={14} className="shrink-0" />
+            )}
+            <span>{notice.text}</span>
           </div>
         )}
-
-        <div className="flex items-center justify-between gap-3 px-1">
-          <button
-            onClick={() => setUseCustom(!useCustom)}
-            className="text-xs font-medium text-slate-400 transition-colors hover:text-slate-200"
-          >
-            {useCustom ? "✓ Custom URL" : "+ Add custom slug"}
-          </button>
-          {!isAuthenticated && onSignupClick ? (
-            <button
-              onClick={onSignupClick}
-              className="text-xs font-medium text-slate-300 transition-colors hover:text-white"
-            >
-              Create an account
-            </button>
-          ) : null}
-        </div>
       </div>
 
-      {authNotice && (
-        <p className="mt-2 w-full max-w-3xl text-left text-xs text-slate-300">
-          {authNotice}
-        </p>
-      )}
-
+      {/* Forged Link Result Dock */}
       {shortened && (
-        <div className="mt-5 w-full max-w-3xl rounded-[24px] border border-white/10 bg-white/[0.04] px-4 py-4 text-left shadow-[0_20px_60px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:px-5">
+        <div className="mt-6 rounded-2xl border border-zinc-800 bg-zinc-950 p-4 text-zinc-100 shadow-inner">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/20 text-slate-200">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FF4D00]/15 text-[#FF4D00]">
                 <Globe2 size={18} />
               </div>
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-white sm:text-base">
+                <a
+                  href={shortened.short}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block truncate font-mono-tech text-sm font-semibold text-white hover:text-[#FF4D00]"
+                >
                   {shortened.short}
-                </p>
-                <p className="mt-0.5 truncate text-xs text-slate-500">
+                </a>
+                <p className="mt-0.5 truncate text-xs text-zinc-400">
                   {shortened.original}
                 </p>
               </div>
             </div>
+
             <div className="flex shrink-0 items-center gap-2">
               <button
-                onClick={() => setShowQr((v) => !v)}
-                className="inline-flex h-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 px-3 text-slate-200 transition-colors hover:bg-white/10"
+                type="button"
+                onClick={() => onCopy?.(shortened.short, "Short link copied")}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-bold text-zinc-950 transition-colors hover:bg-zinc-200"
               >
-                <QrCode size={16} />
+                <Copy size={13} /> Copy
               </button>
               <button
+                type="button"
+                onClick={() => setShowQr((v) => !v)}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                  showQr
+                    ? "border-[#FF4D00]/50 bg-[#FF4D00]/15 text-[#FF4D00]"
+                    : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:text-white"
+                }`}
+                title="Toggle QR code"
+              >
+                <QrCode size={14} /> QR
+              </button>
+              <button
+                type="button"
                 onClick={() =>
                   window.open(shortened.short, "_blank", "noopener,noreferrer")
                 }
-                className="inline-flex h-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 px-3 text-slate-200 transition-colors hover:bg-white/10"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-300 transition-colors hover:text-white"
+                aria-label="Open short link"
               >
-                <ExternalLink size={16} />
-              </button>
-              <button
-                onClick={handleCopy}
-                className="inline-flex h-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 px-3 text-slate-200 transition-colors hover:bg-white/10"
-              >
-                <Copy size={16} />
+                <ArrowUpRight size={15} />
               </button>
             </div>
           </div>
+
           {showQr && qrDataUrl && (
-            <div className="mt-4 flex flex-col items-center gap-3 border-t border-white/10 pt-4">
-              <img
-                src={qrDataUrl}
-                alt="QR code for shortened URL"
-                className="h-40 w-40 rounded-xl bg-white p-2"
-              />
+            <div className="mt-4 flex flex-col items-center justify-between gap-4 border-t border-zinc-800 pt-4 sm:flex-row">
+              <div className="flex items-center gap-3.5">
+                <img
+                  src={qrDataUrl}
+                  alt="QR code for shortened URL"
+                  className="h-20 w-20 rounded-xl bg-white p-1.5"
+                />
+                <div>
+                  <p className="font-display text-sm font-semibold text-white">
+                    Scannable QR Ready
+                  </p>
+                  <p className="mt-0.5 text-xs text-zinc-400">
+                    Generated locally in-browser as high-contrast PNG.
+                  </p>
+                </div>
+              </div>
               <button
+                type="button"
                 onClick={handleDownloadQr}
-                className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200 transition-colors hover:bg-white/10"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2 font-mono-tech text-xs font-semibold text-zinc-200 transition-colors hover:bg-zinc-800"
               >
                 <Download size={13} /> Download PNG
               </button>
@@ -357,46 +449,6 @@ export default function UrlShortener({
           )}
         </div>
       )}
-
-      <div className="mt-10 grid w-full grid-cols-2 gap-3 lg:grid-cols-4 sm:gap-4">
-        {heroStats.map((stat) => (
-          <div
-            key={stat.label}
-            className="rounded-2xl border border-white/10 bg-[#10201b]/80 px-4 py-5 text-center backdrop-blur-xl"
-          >
-            <div className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-              {stat.value}
-            </div>
-            <div className="mt-1 text-[11px] uppercase tracking-[0.18em] text-slate-400 sm:text-xs">
-              {stat.label}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-8 grid w-full gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-white/10 bg-[#10201b]/80 px-4 py-4 text-left text-sm text-slate-300 backdrop-blur-xl">
-          <div className="mb-2 flex items-center gap-2 text-slate-100">
-            <ShieldCheck size={15} />
-            Secure by design
-          </div>
-          Sign in to keep ownership of your links and your workspace tidy.
-        </div>
-        <div className="rounded-2xl border border-white/10 bg-[#10201b]/80 px-4 py-4 text-left text-sm text-slate-300 backdrop-blur-xl">
-          <div className="mb-2 flex items-center gap-2 text-slate-100">
-            <BarChart3 size={15} />
-            Real-time tracking
-          </div>
-          See which links get attention and make better sharing decisions.
-        </div>
-        <div className="rounded-2xl border border-white/10 bg-[#10201b]/80 px-4 py-4 text-left text-sm text-slate-300 backdrop-blur-xl">
-          <div className="mb-2 flex items-center gap-2 text-slate-100">
-            <Globe2 size={15} />
-            Built for sharing
-          </div>
-          Add QR codes when your audience is moving between screens.
-        </div>
-      </div>
-    </section>
+    </div>
   );
 }

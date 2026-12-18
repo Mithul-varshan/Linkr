@@ -16,6 +16,7 @@ import { API_BASE_URL } from "../../config/api";
 
 export default function SignupModel({
   isOpen,
+  isDark = false,
   onClose,
   onSwitchToLogin,
   onSuccess,
@@ -28,14 +29,16 @@ export default function SignupModel({
   const emailRef = useRef(null);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) return undefined;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const t = setTimeout(() => emailRef.current?.focus(), 40);
-    setError("");
 
     const onKeyDown = (e) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        setError("");
+        onClose();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
 
@@ -45,6 +48,11 @@ export default function SignupModel({
       document.body.style.overflow = prevOverflow;
     };
   }, [isOpen, onClose]);
+
+  const handleClose = () => {
+    setError("");
+    onClose();
+  };
 
   if (!isOpen) return null;
 
@@ -91,63 +99,75 @@ export default function SignupModel({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
-      {/* Backdrop */}
       <button
-        className="absolute inset-0 bg-black/75 backdrop-blur-md transition-opacity cursor-default"
-        onClick={onClose}
+        type="button"
+        className="absolute inset-0 cursor-default bg-black/60 backdrop-blur-md"
+        onClick={handleClose}
         aria-label="Close signup modal"
       />
 
-      {/* Modal Card */}
-      <div className="relative w-full max-w-[420px] overflow-hidden rounded-[28px] border border-emerald-500/20 bg-[#0a1613]/95 p-6 sm:p-7 shadow-[0_25px_60px_rgba(0,0,0,0.8),0_0_50px_rgba(52,211,153,0.12)] backdrop-blur-2xl">
-        {/* Ambient Top Glows */}
-        <div className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 h-40 w-64 rounded-full bg-emerald-500/15 blur-3xl" />
-        <div className="pointer-events-none absolute top-10 right-0 h-28 w-28 rounded-full bg-amber-400/10 blur-2xl" />
-
-        {/* Header Row */}
-        <div className="relative flex items-center justify-between pb-5 border-b border-white/[0.08]">
+      <div
+        className={`relative w-full max-w-[420px] overflow-hidden rounded-[28px] border p-6 shadow-[0_30px_90px_rgba(0,0,0,0.45)] backdrop-blur-2xl sm:p-7 ${
+          isDark
+            ? "border-zinc-800 bg-zinc-950/95 text-zinc-100"
+            : "border-stone-300 bg-white/95 text-zinc-900"
+        }`}
+      >
+        <div
+          className={`flex items-center justify-between border-b pb-5 ${
+            isDark ? "border-zinc-800" : "border-stone-200"
+          }`}
+        >
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-300 text-emerald-950 shadow-[0_10px_24px_rgba(52,211,153,0.25)]">
-              <Link2 size={19} strokeWidth={2.5} />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FF4D00] text-white shadow-[0_10px_24px_rgba(255,77,0,0.28)]">
+              <Link2 size={18} strokeWidth={2.5} />
             </div>
             <div>
-              <span className="block text-base font-black tracking-tight text-white">
-                Linkr
+              <span className="font-display block text-base font-bold tracking-tight">
+                Linkr Studio
               </span>
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-emerald-300/70">
-                <Sparkles size={11} className="text-amber-300" /> New Account
+              <span className="font-mono-tech inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#FF4D00]">
+                <Sparkles size={10} /> New Workspace
               </span>
             </div>
           </div>
 
           <button
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+            type="button"
+            onClick={handleClose}
+            className={`flex h-8 w-8 items-center justify-center rounded-full border transition-colors ${
+              isDark
+                ? "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white"
+                : "border-stone-200 bg-stone-100 text-zinc-500 hover:text-zinc-900"
+            }`}
             aria-label="Close"
           >
             <X size={15} />
           </button>
         </div>
 
-        {/* Title Area */}
-        <div className="relative pt-5 pb-2">
-          <h2 className="text-xl font-black tracking-tight text-white sm:text-2xl">
+        <div className="pt-5 pb-1">
+          <h2 className="font-display text-2xl font-bold tracking-tight">
             Create your account
           </h2>
-          <p className="mt-1 text-xs text-slate-400">
-            Get unlimited links, custom slugs & real-time analytics
+          <p className="mt-1 text-xs text-zinc-500">
+            Save custom slugs, monitor clicks, and export QR assets
           </p>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="relative mt-4 space-y-4">
-          {/* Email Input */}
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+            <label className="mb-1.5 block text-xs font-semibold text-zinc-500">
               Email Address
             </label>
-            <div className="relative flex items-center rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 transition-all focus-within:border-emerald-400/70 focus-within:bg-white/[0.07] focus-within:ring-2 focus-within:ring-emerald-400/20">
-              <Mail size={16} className="shrink-0 text-slate-500 mr-2.5" />
+            <div
+              className={`flex items-center rounded-xl border px-3.5 py-2.5 transition-all focus-within:border-[#FF4D00] focus-within:ring-2 focus-within:ring-[#FF4D00]/20 ${
+                isDark
+                  ? "border-zinc-800 bg-zinc-900/70"
+                  : "border-stone-300 bg-stone-50"
+              }`}
+            >
+              <Mail size={15} className="mr-2.5 shrink-0 text-zinc-500" />
               <input
                 ref={emailRef}
                 type="email"
@@ -155,53 +175,58 @@ export default function SignupModel({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full bg-transparent text-sm text-white placeholder-slate-500 outline-none"
+                className="w-full bg-transparent text-sm outline-none placeholder:text-zinc-500"
               />
             </div>
           </div>
 
-          {/* Password Input */}
           <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-semibold text-slate-300">
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="block text-xs font-semibold text-zinc-500">
                 Password
               </label>
-              <span className="text-[10px] text-slate-500">Min. 6 chars</span>
+              <span className="font-mono-tech text-[10px] text-zinc-500">
+                Min. 6 chars
+              </span>
             </div>
-            <div className="relative flex items-center rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 transition-all focus-within:border-emerald-400/70 focus-within:bg-white/[0.07] focus-within:ring-2 focus-within:ring-emerald-400/20">
-              <Lock size={16} className="shrink-0 text-slate-500 mr-2.5" />
+            <div
+              className={`relative flex items-center rounded-xl border px-3.5 py-2.5 transition-all focus-within:border-[#FF4D00] focus-within:ring-2 focus-within:ring-[#FF4D00]/20 ${
+                isDark
+                  ? "border-zinc-800 bg-zinc-900/70"
+                  : "border-stone-300 bg-stone-50"
+              }`}
+            >
+              <Lock size={15} className="mr-2.5 shrink-0 text-zinc-500" />
               <input
                 type={showPassword ? "text" : "password"}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Create a strong password"
-                className="w-full bg-transparent text-sm text-white placeholder-slate-500 outline-none pr-8"
+                className="w-full bg-transparent pr-8 text-sm outline-none placeholder:text-zinc-500"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 text-slate-400 hover:text-slate-200 transition-colors"
+                className="absolute right-3 text-zinc-500 hover:text-zinc-300"
                 aria-label={showPassword ? "Hide password" : "Show password"}
               >
-                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
             </div>
           </div>
 
-          {/* Error Message */}
           {error && (
-            <div className="flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
-              <AlertCircle size={15} className="shrink-0 text-red-400" />
+            <div className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-400">
+              <AlertCircle size={15} className="shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
-          {/* Submit Button */}
           <button
             type="submit"
             disabled={!canSubmit || isLoading}
-            className="w-full cursor-pointer rounded-xl bg-emerald-400 py-3 px-4 text-sm font-black text-emerald-950 shadow-[0_10px_24px_rgba(52,211,153,0.25)] transition-all hover:bg-emerald-300 hover:shadow-[0_12px_28px_rgba(52,211,153,0.35)] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FF4D00] px-4 py-3 text-sm font-bold text-white shadow-[0_10px_24px_rgba(255,77,0,0.28)] transition-all hover:bg-[#e64500] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isLoading ? (
               <>
@@ -216,22 +241,24 @@ export default function SignupModel({
             )}
           </button>
 
-          {/* Switch to Login */}
-          <p className="text-center text-xs text-slate-400 pt-1">
+          <p className="pt-1 text-center text-xs text-zinc-500">
             Already have an account?{" "}
             <button
               type="button"
               onClick={onSwitchToLogin}
-              className="font-bold text-emerald-400 hover:text-emerald-300 transition-colors underline-offset-4 hover:underline"
+              className="font-bold text-[#FF4D00] underline-offset-4 hover:underline"
             >
               Log in
             </button>
           </p>
 
-          {/* Footer Security Badge */}
-          <div className="flex items-center justify-center gap-1.5 border-t border-white/[0.06] pt-3 text-[11px] text-slate-500">
-            <ShieldCheck size={13} className="text-emerald-400/80" />
-            <span>100% Free • No credit card required</span>
+          <div
+            className={`flex items-center justify-center gap-1.5 border-t pt-3 font-mono-tech text-[11px] text-zinc-500 ${
+              isDark ? "border-zinc-800" : "border-stone-200"
+            }`}
+          >
+            <ShieldCheck size={13} className="text-[#FF4D00]" />
+            <span>Free workspace · Instant JWT access</span>
           </div>
         </form>
       </div>

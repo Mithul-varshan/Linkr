@@ -1,14 +1,76 @@
-import React, { useState } from "react";
-import { ArrowUpRight, Link2, Menu, ShieldCheck } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Activity,
+  ArrowUpRight,
+  Command,
+  Layers,
+  Link2,
+  Moon,
+  Sparkles,
+  Sun,
+  TrendingUp,
+  Workflow,
+} from "lucide-react";
 import UrlShortener from "../components/home/UrlShortener";
 import RecentLinks from "../components/home/RecentLinks";
 import ThreeBackdrop from "../components/home/ThreeBackdrop";
+import CommandPalette from "../components/home/CommandPalette";
+import ArchitectureFlow from "../components/home/ArchitectureFlow";
 import Toast from "../components/ui/Toast";
 import LoginModel from "../components/auth/LoginModel";
 import SignupModel from "../components/auth/SignupModel";
+import { API_BASE_URL } from "../config/api";
+
+function TelemetrySparkline({ links }) {
+  const points = useMemo(() => {
+    const values =
+      links && links.length > 1
+        ? links
+            .slice(0, 10)
+            .reverse()
+            .map((l) => l.clicks)
+        : [2, 5, 3, 8, 6, 12, 9, 15, 11, 18];
+
+    const max = Math.max(1, ...values);
+    const width = 280;
+    const height = 56;
+    return values
+      .map((val, idx) => {
+        const x = (idx / Math.max(1, values.length - 1)) * width;
+        const y = height - (val / max) * (height - 10) - 5;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(" ");
+  }, [links]);
+
+  return (
+    <svg
+      viewBox="0 0 280 56"
+      className="h-14 w-full overflow-visible"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="linkrSpark" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#ff4d00" stopOpacity="0.4" />
+          <stop offset="100%" stopColor="#ff4d00" stopOpacity="1" />
+        </linearGradient>
+      </defs>
+      <polyline
+        fill="none"
+        stroke="url(#linkrSpark)"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        points={points}
+      />
+    </svg>
+  );
+}
+
 export default function HomePage({
   activeModal,
   isAuthenticated,
+  authUser,
   authToken,
   onLoginClick,
   onSignupClick,
@@ -17,13 +79,104 @@ export default function HomePage({
   onLogout,
   onAuthExpired,
 }) {
-  const [showToast, setShowToast] = useState(false);
+  const [isDark, setIsDark] = useState(() => {
+    return localStorage.getItem("linkrTheme") === "dark";
+  });
+  const [activeView, setActiveView] = useState("studio");
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [toastState, setToastState] = useState({ show: false, message: "" });
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [totalShortened, setTotalShortened] = useState(null);
+  const [totalClicks, setTotalClicks] = useState(null);
+  const [userLinks, setUserLinks] = useState([]);
+  const [userClicks, setUserClicks] = useState(0);
 
-  const handleCopy = async (text) => {
+  const composerInputRef = useRef(null);
+
+  useEffect(() => {
+    localStorage.setItem("linkrTheme", isDark ? "dark" : "light");
+    document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+  }, [isDark]);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const fetchGlobalStats = useCallback(async () => {
+    try {
+      const [urlsRes, clicksRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/stats/shortened`),
+        fetch(`${API_BASE_URL}/stats/clicks`),
+      ]);
+
+      if (urlsRes.ok) {
+        const urlsData = await urlsRes.json();
+        setTotalShortened(Number(urlsData.totalUrls || 0));
+      } else {
+        setTotalShortened(0);
+      }
+
+      if (clicksRes.ok) {
+        const clicksData = await clicksRes.json();
+        setTotalClicks(Number(clicksData.totalClicks || 0));
+      } else {
+        setTotalClicks(0);
+      }
+    } catch {
+      setTotalShortened((prev) => (prev === null ? 0 : prev));
+      setTotalClicks((prev) => (prev === null ? 0 : prev));
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadStats = async () => {
+      try {
+        const [urlsRes, clicksRes] = await Promise.all([
+          fetch(`${API_BASE_URL}/stats/shortened`),
+          fetch(`${API_BASE_URL}/stats/clicks`),
+        ]);
+        if (cancelled) return;
+
+        if (urlsRes.ok) {
+          const urlsData = await urlsRes.json();
+          if (!cancelled) setTotalShortened(Number(urlsData.totalUrls || 0));
+        } else {
+          setTotalShortened(0);
+        }
+
+        if (clicksRes.ok) {
+          const clicksData = await clicksRes.json();
+          if (!cancelled) setTotalClicks(Number(clicksData.totalClicks || 0));
+        } else {
+          setTotalClicks(0);
+        }
+      } catch {
+        if (!cancelled) {
+          setTotalShortened((prev) => (prev === null ? 0 : prev));
+          setTotalClicks((prev) => (prev === null ? 0 : prev));
+        }
+      }
+    };
+
+    loadStats();
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshKey]);
+
+  const handleCopy = useCallback(async (text, customMessage = "Link copied to clipboard") => {
     if (!text) return;
 
     let copied = false;
-
     try {
       if (navigator?.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
@@ -48,20 +201,73 @@ export default function HomePage({
     }
 
     if (copied) {
-      setShowToast(true);
+      setToastState({ show: true, message: customMessage });
     }
-  };
+  }, []);
+
+  const handleLinkCreated = useCallback(() => {
+    setRefreshKey((k) => k + 1);
+  }, []);
+
+  const handleLinkDeleted = useCallback(() => {
+    setToastState({ show: true, message: "Link deleted & cache purged" });
+    fetchGlobalStats();
+  }, [fetchGlobalStats]);
+
+  const handleLinksLoaded = useCallback((loadedLinks, total) => {
+    setUserLinks(loadedLinks);
+    setUserClicks(total);
+  }, []);
+
+  const topLink = useMemo(() => {
+    if (!userLinks.length) return null;
+    return [...userLinks].sort((a, b) => b.clicks - a.clicks)[0];
+  }, [userLinks]);
+
+  const navItems = [
+    { id: "studio", label: "Studio", icon: Sparkles },
+    {
+      id: "vault",
+      label: isAuthenticated ? `Vault (${userLinks.length})` : "Vault",
+      icon: Layers,
+    },
+    { id: "architecture", label: "Architecture", icon: Workflow },
+  ];
 
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-[#08110f] text-slate-100">
-      <ThreeBackdrop />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(52,211,153,0.12),transparent_30%),radial-gradient(circle_at_85%_14%,rgba(251,191,36,0.08),transparent_23%)]" />
-      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(8,17,15,0.97),rgba(8,17,15,0.76)_42%,rgba(8,17,15,0.94))]" />
+    <main
+      className={`relative min-h-screen overflow-x-hidden transition-colors duration-300 ${
+        isDark
+          ? "bg-[#09090b] bg-studio-grid-dark text-zinc-100"
+          : "bg-[#f4f3ef] bg-studio-grid-light text-zinc-900"
+      }`}
+    >
+      <ThreeBackdrop isDark={isDark} />
 
-      <Toast show={showToast} onClose={() => setShowToast(false)} />
+      <Toast
+        show={toastState.show}
+        message={toastState.message}
+        onClose={() => setToastState({ show: false, message: "" })}
+      />
+
+      <CommandPalette
+        isOpen={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        isDark={isDark}
+        onToggleTheme={() => setIsDark((d) => !d)}
+        isAuthenticated={isAuthenticated}
+        onLoginClick={onLoginClick}
+        onSignupClick={onSignupClick}
+        onLogout={onLogout}
+        onNavigateView={setActiveView}
+        onFocusComposer={() => composerInputRef.current?.focus()}
+        links={userLinks}
+        onCopy={handleCopy}
+      />
 
       <LoginModel
         isOpen={activeModal === "login"}
+        isDark={isDark}
         onClose={onCloseModal}
         onSwitchToSignup={onSignupClick}
         onSuccess={onAuthSuccess}
@@ -69,128 +275,318 @@ export default function HomePage({
 
       <SignupModel
         isOpen={activeModal === "signup"}
+        isDark={isDark}
         onClose={onCloseModal}
         onSwitchToLogin={onLoginClick}
         onSuccess={onAuthSuccess}
       />
 
-      <header className="relative z-10 mx-auto flex max-w-7xl items-center justify-between px-4 py-5 sm:px-6 lg:py-7">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-300 text-emerald-950 shadow-[0_10px_30px_rgba(52,211,153,0.18)]">
-            <Link2 size={19} strokeWidth={2.5} />
-          </div>
-          <div>
-            <span className="block text-lg font-black tracking-tight text-white">Linkr</span>
-            <span className="hidden text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-200/60 sm:block">Make every click count</span>
-          </div>
-        </div>
-        <nav className="hidden items-center gap-7 text-sm text-slate-300 lg:flex" aria-label="Primary navigation">
-          <a href="#features" className="transition-colors hover:text-emerald-200">Features</a>
-          <a href="#workflow" className="transition-colors hover:text-emerald-200">How it works</a>
-          <a href="#security" className="transition-colors hover:text-emerald-200">Security</a>
-        </nav>
-        <div className="flex items-center gap-2 sm:gap-3">
-          <button className="hidden p-2 text-slate-300 lg:hidden" aria-label="Open navigation">
-            <Menu size={19} />
+      {/* Floating Top Command Rail */}
+      <header className="sticky top-0 z-30 mx-auto max-w-7xl px-4 pt-4 sm:px-6">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 backdrop-blur-2xl sm:px-4 ${
+            isDark
+              ? "border-zinc-800/90 bg-zinc-950/80 shadow-[0_16px_40px_rgba(0,0,0,0.4)]"
+              : "border-stone-300/80 bg-white/85 shadow-[0_16px_40px_rgba(15,23,42,0.06)]"
+          }`}
+        >
+          {/* Brand */}
+          <button
+            type="button"
+            onClick={() => setActiveView("studio")}
+            className="flex items-center gap-2.5 text-left"
+          >
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF4D00] text-white shadow-[0_8px_20px_rgba(255,77,0,0.28)]">
+              <Link2 size={17} strokeWidth={2.5} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-display text-base font-bold tracking-tight">
+                  Linkr
+                </span>
+                <span
+                  className={`rounded-md px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold ${
+                    isDark
+                      ? "bg-zinc-800 text-zinc-400"
+                      : "bg-stone-200 text-zinc-600"
+                  }`}
+                >
+                  OS
+                </span>
+              </div>
+              <div className="hidden items-center gap-1.5 font-mono-tech text-[10px] text-zinc-500 sm:flex">
+                <span className="animate-pulse-dot h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                GATEWAY ONLINE
+              </div>
+            </div>
           </button>
-          {!isAuthenticated ? (
-            <>
+
+          {/* Segmented View Switcher */}
+          <nav
+            aria-label="Workspace views"
+            className={`flex items-center gap-1 rounded-xl p-1 ${
+              isDark ? "bg-zinc-900" : "bg-stone-200/70"
+            }`}
+          >
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveView(item.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                    active
+                      ? isDark
+                        ? "bg-zinc-800 text-white shadow-sm"
+                        : "bg-white text-zinc-950 shadow-sm"
+                      : isDark
+                        ? "text-zinc-400 hover:text-zinc-200"
+                        : "text-zinc-500 hover:text-zinc-950"
+                  }`}
+                >
+                  <Icon size={13} className={active ? "text-[#FF4D00]" : ""} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Right Controls */}
+          <div className="flex items-center gap-2">
             <button
-              className="rounded-lg px-3.5 py-2 text-sm font-semibold text-slate-300 transition-colors hover:text-white"
-              onClick={onLoginClick}
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              className={`hidden items-center gap-1.5 rounded-xl border px-2.5 py-1.5 font-mono-tech text-[11px] transition-colors md:inline-flex ${
+                isDark
+                  ? "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white"
+                  : "border-stone-300 bg-stone-100 text-zinc-600 hover:text-zinc-950"
+              }`}
+              title="Open Command Bar (Ctrl/Cmd + K)"
             >
-              Log in
+              <Command size={12} /> K
             </button>
+
             <button
-              className="rounded-lg bg-emerald-300 px-4 py-2 text-sm font-bold text-emerald-950 shadow-[0_12px_28px_rgba(52,211,153,0.18)] transition-colors hover:bg-emerald-200"
-              onClick={onSignupClick}
+              type="button"
+              onClick={() => setIsDark((d) => !d)}
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
+                isDark
+                  ? "border-zinc-800 bg-zinc-900 text-zinc-300 hover:text-white"
+                  : "border-stone-300 bg-stone-100 text-zinc-700 hover:text-zinc-950"
+              }`}
+              aria-label="Toggle theme"
+              title="Switch Studio Theme"
             >
-              Get started
+              {isDark ? <Sun size={15} /> : <Moon size={15} />}
             </button>
-            </>
-          ) : (
-            <button
-              className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
-              onClick={onLogout}
-            >
-              Log out
-            </button>
-          )}
+
+            {!isAuthenticated ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onLoginClick}
+                  className={`rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                    isDark
+                      ? "text-zinc-300 hover:bg-zinc-900 hover:text-white"
+                      : "text-zinc-700 hover:bg-stone-200/70 hover:text-zinc-950"
+                  }`}
+                >
+                  Log in
+                </button>
+                <button
+                  type="button"
+                  onClick={onSignupClick}
+                  className="rounded-xl bg-[#FF4D00] px-3.5 py-2 text-xs font-bold text-white shadow-[0_8px_20px_rgba(255,77,0,0.25)] transition-colors hover:bg-[#e64500]"
+                >
+                  Get started
+                </button>
+              </>
+            ) : (
+              <div className="flex items-center gap-2">
+                <span
+                  className={`hidden max-w-[140px] truncate rounded-xl border px-2.5 py-1.5 font-mono-tech text-[11px] sm:inline-block ${
+                    isDark
+                      ? "border-zinc-800 bg-zinc-900 text-zinc-300"
+                      : "border-stone-300 bg-stone-100 text-zinc-700"
+                  }`}
+                  title={authUser?.email}
+                >
+                  {authUser?.email}
+                </span>
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    isDark
+                      ? "border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white"
+                      : "border-stone-300 bg-white text-zinc-700 hover:bg-stone-100"
+                  }`}
+                >
+                  Log out
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
-      <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6">
-        <UrlShortener
-          onCopy={handleCopy}
-          isAuthenticated={isAuthenticated}
-          token={authToken}
-          onRequireLogin={onLoginClick}
-          onSignupClick={onSignupClick}
-          onAuthExpired={onAuthExpired}
-        />
-      </div>
-
-      <div className="relative z-10 mx-auto max-w-7xl px-4 pt-10 sm:px-6 sm:pt-12">
-        <RecentLinks
-          onCopy={handleCopy}
-          isAuthenticated={isAuthenticated}
-          token={authToken}
-          onAuthExpired={onAuthExpired}
-        />
-      </div>
-
-      <section id="workflow" className="relative z-10 mx-auto grid max-w-7xl gap-5 px-4 pb-16 pt-4 sm:px-6 lg:grid-cols-[1.2fr_0.8fr] lg:pt-8">
-        <div className="rounded-3xl border border-white/10 bg-[#10201b]/80 p-6 sm:p-8">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-300">A better link workflow</p>
-          <h2 className="mt-3 max-w-xl text-3xl font-black tracking-tight text-white sm:text-4xl">From long URL to a link people trust.</h2>
-          <div className="mt-7 grid gap-5 sm:grid-cols-3">
-            {[
-              ["01", "Paste", "Drop in any URL and create a clean shareable link."],
-              ["02", "Customize", "Choose a memorable slug that fits your campaign."],
-              ["03", "Measure", "Keep an eye on clicks from your personal workspace."],
-            ].map(([number, title, copy]) => (
-              <div key={number}>
-                <span className="text-xs font-black text-amber-300">{number}</span>
-                <h3 className="mt-2 text-sm font-bold text-white">{title}</h3>
-                <p className="mt-1.5 text-sm leading-6 text-slate-400">{copy}</p>
+      {/* Main Workspace Stage */}
+      <div className="relative z-10 mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+        {activeView === "studio" && (
+          <div className="space-y-5">
+            {/* Top Bento Row: Link Forge (7 cols) + Obsidian Telemetry Card (5 cols) */}
+            <div className="grid gap-5 lg:grid-cols-12">
+              <div className="lg:col-span-7">
+                <UrlShortener
+                  isDark={isDark}
+                  inputRef={composerInputRef}
+                  onCopy={handleCopy}
+                  isAuthenticated={isAuthenticated}
+                  token={authToken}
+                  onSignupClick={onSignupClick}
+                  onAuthExpired={onAuthExpired}
+                  onLinkCreated={handleLinkCreated}
+                />
               </div>
-            ))}
+
+              {/* High-Contrast Telemetry Bento Cell */}
+              <div className="flex flex-col justify-between rounded-[28px] border border-zinc-800 bg-zinc-950 p-6 text-zinc-100 shadow-[0_24px_60px_rgba(0,0,0,0.22)] lg:col-span-5 sm:p-7">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] font-semibold uppercase tracking-[0.18em] text-[#FF4D00]">
+                      <Activity size={13} /> Live Telemetry
+                    </span>
+                    <span className="rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-0.5 font-mono-tech text-[10px] text-zinc-400">
+                      REDIS + MYSQL
+                    </span>
+                  </div>
+
+                  <div className="mt-5 grid grid-cols-2 gap-3">
+                    <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-4">
+                      <p className="font-mono-tech text-[10px] uppercase tracking-wider text-zinc-400">
+                        Global Links
+                      </p>
+                      <p className="font-display mt-1.5 text-3xl font-bold tracking-tight text-white">
+                        {totalShortened === null
+                          ? "—"
+                          : totalShortened.toLocaleString()}
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-4">
+                      <p className="font-mono-tech text-[10px] uppercase tracking-wider text-zinc-400">
+                        Global Clicks
+                      </p>
+                      <p className="font-display mt-1.5 text-3xl font-bold tracking-tight text-white">
+                        {totalClicks === null ? "—" : totalClicks.toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Sparkline & Personal Velocity */}
+                  <div className="mt-4 rounded-2xl border border-zinc-800/90 bg-zinc-900/50 p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
+                        <TrendingUp size={14} className="text-[#FF4D00]" />
+                        {isAuthenticated ? "Your Click Distribution" : "Redirect Signal"}
+                      </span>
+                      <span className="font-mono-tech text-xs font-bold text-white">
+                        {isAuthenticated
+                          ? `${userClicks.toLocaleString()} clicks`
+                          : "302 Edge"}
+                      </span>
+                    </div>
+                    <div className="mt-2">
+                      <TelemetrySparkline links={userLinks} />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bottom Spotlight inside Telemetry Card */}
+                <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/80 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="font-mono-tech text-[10px] uppercase tracking-wider text-zinc-400">
+                      {topLink ? "Top Performing Slug" : "System Stack"}
+                    </p>
+                    <p className="truncate font-mono-tech text-xs font-semibold text-white">
+                      {topLink
+                        ? `/${topLink.shortCode} · ${topLink.clicks} clicks`
+                        : "Gateway :5000 -> Auth :5002 / URL :5001"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveView("architecture")}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-1.5 font-mono-tech text-[11px] font-semibold text-zinc-200 transition-colors hover:bg-zinc-700"
+                  >
+                    Trace <ArrowUpRight size={12} />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Bento Row: Link Vault & Inspector */}
+            <RecentLinks
+              isDark={isDark}
+              onCopy={handleCopy}
+              isAuthenticated={isAuthenticated}
+              token={authToken}
+              onAuthExpired={onAuthExpired}
+              onLoginClick={onLoginClick}
+              onSignupClick={onSignupClick}
+              refreshKey={refreshKey}
+              onLinksLoaded={handleLinksLoaded}
+              onLinkDeleted={handleLinkDeleted}
+              compact
+            />
           </div>
-        </div>
-        <div id="security" className="rounded-3xl border border-emerald-200/15 bg-emerald-300 p-6 text-emerald-950 sm:p-8">
-          <ShieldCheck size={23} />
-          <h2 className="mt-8 text-2xl font-black tracking-tight">Simple by default. Thoughtful underneath.</h2>
-          <p className="mt-3 text-sm leading-6 text-emerald-950/75">Your links stay organized in one place, with ownership, custom slugs, QR codes, and click counts built into the workflow.</p>
-          <a href="#features" className="mt-7 inline-flex items-center gap-2 text-sm font-bold text-emerald-950 underline decoration-emerald-950/30 underline-offset-4 hover:decoration-emerald-950">Explore features <ArrowUpRight size={15} /></a>
-        </div>
-      </section>
+        )}
 
-      <section id="features" className="relative z-10 mx-auto max-w-7xl border-t border-white/10 px-4 py-14 sm:px-6 lg:py-20">
-        <div className="max-w-2xl">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-300">Everything around the link</p>
-          <h2 className="mt-3 text-3xl font-black tracking-tight text-white sm:text-4xl">Built for the moment after “shorten”.</h2>
-        </div>
-        <div className="mt-9 grid gap-px overflow-hidden rounded-3xl border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            ["Custom slugs", "Create links that are easy to remember and easy to say out loud."],
-            ["QR codes", "Turn every short link into a scannable offline touchpoint."],
-            ["Click tracking", "See which links are getting attention from your workspace."],
-            ["Link library", "Search, reuse, and clean up your links whenever you need."],
-          ].map(([title, copy]) => (
-            <article key={title} className="bg-[#0d1a17] p-5 sm:p-6">
-              <div className="h-2 w-2 rounded-full bg-amber-300" />
-              <h3 className="mt-7 text-base font-bold text-white">{title}</h3>
-              <p className="mt-2 text-sm leading-6 text-slate-400">{copy}</p>
-            </article>
-          ))}
-        </div>
-      </section>
+        {activeView === "vault" && (
+          <RecentLinks
+            isDark={isDark}
+            onCopy={handleCopy}
+            isAuthenticated={isAuthenticated}
+            token={authToken}
+            onAuthExpired={onAuthExpired}
+            onLoginClick={onLoginClick}
+            onSignupClick={onSignupClick}
+            refreshKey={refreshKey}
+            onLinksLoaded={handleLinksLoaded}
+            onLinkDeleted={handleLinkDeleted}
+            compact={false}
+          />
+        )}
 
-      <footer className="relative z-10 border-t border-white/10 px-4 py-8 sm:px-6">
-        <div className="mx-auto flex max-w-7xl flex-col gap-5 text-sm text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2 font-bold text-slate-200"><Link2 size={16} className="text-emerald-300" /> Linkr</div>
-          <p>Short links for the things worth sharing.</p>
-          <div className="flex gap-5"><a href="#features" className="hover:text-white">Features</a><a href="#security" className="hover:text-white">Security</a><a href="mailto:hello@linkr.example" className="hover:text-white">Contact</a></div>
+        {activeView === "architecture" && <ArchitectureFlow isDark={isDark} />}
+      </div>
+
+      {/* Minimal Studio Status Footer */}
+      <footer className="relative z-10 mx-auto max-w-7xl px-4 pb-8 pt-2 sm:px-6">
+        <div
+          className={`flex flex-col items-start justify-between gap-3 border-t pt-5 font-mono-tech text-[11px] text-zinc-500 sm:flex-row sm:items-center ${
+            isDark ? "border-zinc-800/80" : "border-stone-300/80"
+          }`}
+        >
+          <span>LINKR SPATIAL STUDIO // MICROSERVICES EDITION</span>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              className="hover:text-[#FF4D00]"
+            >
+              Command Bar (⌘K)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView("architecture")}
+              className="hover:text-[#FF4D00]"
+            >
+              System Blueprint
+            </button>
+          </div>
         </div>
       </footer>
     </main>

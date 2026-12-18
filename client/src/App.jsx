@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import "./App.css";
 import HomePage from "./pages/HomePage";
 import { API_BASE_URL } from "./config/api";
@@ -18,13 +18,13 @@ function App() {
     }
   });
 
-  const handleAuthExpired = () => {
+  const handleAuthExpired = useCallback(() => {
     setAuthUser(null);
     setAuthToken("");
     localStorage.removeItem("authToken");
     localStorage.removeItem("authUser");
     setActiveModal("login");
-  };
+  }, []);
 
   useEffect(() => {
     if (authToken) {
@@ -44,21 +44,21 @@ function App() {
 
   const isAuthenticated = Boolean(authUser && authToken);
 
-  const openLogin = () => setActiveModal("login");
-  const openSignup = () => setActiveModal("signup");
-  const closeModal = () => setActiveModal(null);
+  const openLogin = useCallback(() => setActiveModal("login"), []);
+  const openSignup = useCallback(() => setActiveModal("signup"), []);
+  const closeModal = useCallback(() => setActiveModal(null), []);
 
-  const handleAuthSuccess = ({ user, token }) => {
+  const handleAuthSuccess = useCallback(({ user, token }) => {
     setAuthUser(user);
     setAuthToken(token);
-    closeModal();
-  };
+    setActiveModal(null);
+  }, []);
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
     setAuthUser(null);
     setAuthToken("");
-    closeModal();
-  };
+    setActiveModal(null);
+  }, []);
 
   useEffect(() => {
     if (!authToken) return undefined;
@@ -89,12 +89,12 @@ function App() {
     verifySession();
 
     return () => controller.abort();
-  }, [authToken]);
+  }, [authToken, handleAuthExpired]);
 
   useEffect(() => {
-    const title = "Linkr | Fast URL Shortener";
+    const title = "Linkr | Spatial Link Studio";
     const description =
-      "Linkr is a fast URL shortener with custom short codes, secure login, and recent link management for creators and teams.";
+      "Linkr is a modern URL shortener studio with custom short codes, real-time click inspection, QR exports, and microservices architecture.";
     const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
 
     document.title = title;
@@ -105,7 +105,6 @@ function App() {
         tag = document.createElement("meta");
         document.head.appendChild(tag);
       }
-
       Object.entries(attributes).forEach(([key, value]) => {
         tag.setAttribute(key, value);
       });
@@ -117,7 +116,6 @@ function App() {
         tag = document.createElement("link");
         document.head.appendChild(tag);
       }
-
       Object.entries(attributes).forEach(([key, value]) => {
         tag.setAttribute(key, value);
       });
@@ -126,22 +124,6 @@ function App() {
     ensureMetaTag('meta[name="description"]', {
       name: "description",
       content: description,
-    });
-    ensureMetaTag('meta[name="robots"]', {
-      name: "robots",
-      content: "index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1",
-    });
-    ensureMetaTag('meta[name="theme-color"]', {
-      name: "theme-color",
-      content: "#0d1117",
-    });
-    ensureMetaTag('meta[property="og:type"]', {
-      property: "og:type",
-      content: "website",
-    });
-    ensureMetaTag('meta[property="og:site_name"]', {
-      property: "og:site_name",
-      content: "Linkr",
     });
     ensureMetaTag('meta[property="og:title"]', {
       property: "og:title",
@@ -155,45 +137,9 @@ function App() {
       property: "og:url",
       content: canonicalUrl,
     });
-    ensureMetaTag('meta[name="twitter:card"]', {
-      name: "twitter:card",
-      content: "summary_large_image",
-    });
-    ensureMetaTag('meta[name="twitter:title"]', {
-      name: "twitter:title",
-      content: title,
-    });
-    ensureMetaTag('meta[name="twitter:description"]', {
-      name: "twitter:description",
-      content: description,
-    });
     ensureLinkTag('link[rel="canonical"]', {
       rel: "canonical",
       href: canonicalUrl,
-    });
-
-    const jsonLdId = "linkr-structured-data";
-    let script = document.getElementById(jsonLdId);
-    if (!script) {
-      script = document.createElement("script");
-      script.id = jsonLdId;
-      script.type = "application/ld+json";
-      document.head.appendChild(script);
-    }
-
-    script.textContent = JSON.stringify({
-      "@context": "https://schema.org",
-      "@type": "SoftwareApplication",
-      name: "Linkr",
-      applicationCategory: "BusinessApplication",
-      operatingSystem: "Web",
-      description,
-      url: canonicalUrl,
-      offers: {
-        "@type": "Offer",
-        price: "0",
-        priceCurrency: "USD",
-      },
     });
   }, []);
 
