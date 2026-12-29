@@ -44,15 +44,59 @@ if (process.env.AUTH_SERVICE_URL) {
   app.use("/auth", authRoutes);
 }
 
-// Render keep-alive health check
-app.get("/health", (req, res) => {
+const pingDownstreamService = async (baseUrl) => {
+  if (!baseUrl) {
+    return { mode: "internal", status: "alive" };
+  }
+
+  const targetUrl = `${baseUrl.replace(/\/+$/, "")}/health`;
+  const startedAt = Date.now();
+
+  try {
+    const response = await fetch(targetUrl, {
+      method: "GET",
+      signal: AbortSignal.timeout(25000),
+    });
+
+    return {
+      mode: "proxy",
+      url: baseUrl,
+      status: response.ok ? "alive" : "unhealthy",
+      statusCode: response.status,
+      latencyMs: Date.now() - startedAt,
+    };
+  } catch (err) {
+    return {
+      mode: "proxy",
+      url: baseUrl,
+      status: "unreachable",
+      error: err.message,
+      latencyMs: Date.now() - startedAt,
+    };
+  }
+};
+
+// Render keep-alive health check (pings downstream microservices too)
+app.get("/health", async (req, res) => {
+  const [authHealth, urlHealth] = await Promise.all([
+    pingDownstreamService(process.env.AUTH_SERVICE_URL),
+    pingDownstreamService(process.env.URL_SERVICE_URL),
+  ]);
+
+  const allHealthy =
+    authHealth.status === "alive" && urlHealth.status === "alive";
+
   res.status(200).json({
     service: "api-gateway",
-    status: "alive",
-    authMode: process.env.AUTH_SERVICE_URL ? "proxy" : "internal",
+    status: allHealthy ? "alive" : "degraded",
+    authMode: authHealth.mode,
     authServiceUrl: process.env.AUTH_SERVICE_URL || "internal",
-    urlMode: process.env.URL_SERVICE_URL ? "proxy" : "internal",
+    urlMode: urlHealth.mode,
     urlServiceUrl: process.env.URL_SERVICE_URL || "internal",
+    services: {
+      auth: authHealth,
+      url: urlHealth,
+    },
     time: new Date(),
   });
 });
