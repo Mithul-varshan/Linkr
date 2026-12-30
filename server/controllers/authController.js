@@ -2,10 +2,25 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const userModel = require("../models/userModel");
 
-const createToken = (id) => {
+const getAdminAllowlist = () =>
+  new Set(
+    (process.env.ADMIN_EMAILS || "")
+      .split(",")
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean),
+  );
+
+const resolveRole = (email, dbRole = "user") => {
+  if (email && getAdminAllowlist().has(email.trim().toLowerCase())) {
+    return "admin";
+  }
+  return dbRole || "user";
+};
+
+const createToken = (id, role = "user") => {
   const secret = process.env.JWT_SECRET;
   const expiresIn = process.env.JWT_EXPIRES_IN;
-  return jwt.sign({ id }, secret, { expiresIn });
+  return jwt.sign({ id, role }, secret, { expiresIn });
 };
 
 const signup = async (req, res) => {
@@ -18,22 +33,25 @@ const signup = async (req, res) => {
         .json({ message: "Email and password are required" });
     }
 
-    const existing = await userModel.findByEmail(email.trim().toLowerCase());
+    const normalizedEmail = email.trim().toLowerCase();
+    const existing = await userModel.findByEmail(normalizedEmail);
     if (existing) {
       return res.status(409).json({ message: "User already exists" });
     }
 
+    const role = resolveRole(normalizedEmail, "user");
     const hashedPassword = await bcrypt.hash(password, 10);
-    const user_id = await userModel.createUser(
-      email.trim().toLowerCase(),
+    const userId = await userModel.createUser(
+      normalizedEmail,
       hashedPassword,
+      role,
     );
 
-    const token = createToken(user_id);
+    const token = createToken(userId, role);
 
     return res.status(201).json({
       message: "Signup successful",
-      user: { id: user_id, email: email.trim().toLowerCase() },
+      user: { id: userId, email: normalizedEmail, role },
       token,
     });
   } catch (err) {
@@ -53,7 +71,8 @@ const login = async (req, res) => {
         .json({ message: "Email and password are required" });
     }
 
-    const user = await userModel.findByEmail(email.trim().toLowerCase());
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await userModel.findByEmail(normalizedEmail);
     if (!user) {
       return res.status(401).json({ message: "Invalid credentials" });
     }
@@ -63,11 +82,12 @@ const login = async (req, res) => {
       return res.status(401).json({ message: "Invalid credentials" });
     }
 
-    const token = createToken(user.id);
+    const role = resolveRole(user.email, user.role);
+    const token = createToken(user.id, role);
 
     return res.json({
       message: "Login successful",
-      user: { id: user.id, email: user.email },
+      user: { id: user.id, email: user.email, role },
       token,
     });
   } catch (err) {
@@ -78,13 +98,108 @@ const login = async (req, res) => {
 };
 
 const getMe = async (req, res) => {
-  return res.json({
-    user: req.user,
-  });
+  try {
+    const dbUser = req.user?.id ? await userModel.findById(req.user.id) : null;
+    if (!dbUser) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    return res.json({
+      user: {
+        ...dbUser,
+        role: resolveRole(dbUser.email, dbUser.role),
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ message: "Failed to load user", error: err.message });
+  }
+};
+
+const getUserStats = async (_req, res) => {
+  try {
+    const totalRegisteredUsers = await userModel.getTotalUsersCount();
+    return res.json({ totalRegisteredUsers });
+  } catch (err) {
+    return res
+      .status(500)
+      .json({ message: "Failed to fetch user stats", error: err.message });
+  }
+};
+
+const listUsers = async (_req, res) => {
+  try {
+    const rows = await userModel.getAllUsers();
+    const users = rows.map((u) => ({
+      id: u.id,
+      email: u.email,
+      role: resolveRole(u.email, u.role),
+    }));
+    return res.json({ users });
+  } catch (err) {
+    return res.status(500).json({ message: "Failed to fetch users", error: err.message });
+  }
+};
+
+const changeUserRole = async (req, res) => {
+  try {
+    const targetId = Number(req.params.id);
+    const { role } = req.body;
+
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      return res.status(400).json({ message: "Invalid user id" });
+    }
+
+    if (role !== "user" && role !== "admin") {
+      return res.status(400).json({ message: "Role must be 'user' or 'admin'" });
+    }
+
+    if (req.user && req.user.id === targetId && role !== "admin") {
+      return res.status(400).json({ message: "You cannot demote your own admin account" });
+    }
+
+    const existing = await userModel.findById(targetId);
+    if (!existing) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    await userModel.updateUserRole(targetId, role);
+    return res.json({
+      message: "User role updated",
+      user: { id: existing.id, email: existing.email, role },
+    });
+  } catch (err) {
+    return res.status(500).json({ message: "Failed to update user role", error: err.message });
+  }
+};
+
+const removeUser = async (req, res) => {
+  try {
+    const targetId = Number(req.params.id);
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      return res.status(400).json({ message: "Invalid user id" });
+    }
+
+    if (req.user && req.user.id === targetId) {
+      return res.status(400).json({ message: "You cannot delete your own active admin account" });
+    }
+
+    const result = await userModel.deleteUserById(targetId);
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    return res.json({ message: "User deleted successfully", deletedUserId: targetId });
+  } catch (err) {
+    return res.status(500).json({ message: "Failed to delete user", error: err.message });
+  }
 };
 
 module.exports = {
   signup,
   login,
   getMe,
+  getUserStats,
+  listUsers,
+  changeUserRole,
+  removeUser,
 };

@@ -16,7 +16,7 @@ const protect = async (req, res, next) => {
       return res.status(401).json({ message: "Not authorized, invalid token payload" });
     }
 
-    req.user = { id: decoded.id };
+    req.user = { id: decoded.id, role: decoded.role || "user" };
     next();
   } catch (err) {
     return res.status(401).json({ message: "Not authorized, invalid token" });
@@ -36,14 +36,20 @@ const optionalProtect = async (req, res, next) => {
     const decoded = jwt.verify(token, secret);
 
     if (decoded && decoded.id) {
-      req.user = { id: decoded.id };
+      req.user = { id: decoded.id, role: decoded.role || "user" };
     }
 
     next();
   } catch (err) {
-    // For optional auth, if invalid token is sent, treat as unauthenticated
     return next();
   }
 };
 
-module.exports = { protect, optionalProtect };
+const requireAdmin = (req, res, next) => {
+  if (!req.user || req.user.role !== "admin") {
+    return res.status(403).json({ message: "Forbidden: Admin access required" });
+  }
+  return next();
+};
+
+module.exports = { protect, optionalProtect, requireAdmin };

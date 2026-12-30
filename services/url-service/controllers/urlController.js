@@ -144,6 +144,11 @@ const createShortUrl = async (req, res) => {
   }
 };
 
+const cacheStats = {
+  hits: 0,
+  misses: 0,
+};
+
 const parseCachedEntry = (rawValue) => {
   if (!rawValue) return null;
   if (rawValue.startsWith("{")) {
@@ -176,6 +181,7 @@ const redirectUrl = async (req, res) => {
 
     const cachedEntry = parseCachedEntry(cachedRaw);
     if (cachedEntry) {
+      cacheStats.hits += 1;
       console.log("[URL Service] Redis Cache HIT");
       if (cachedEntry.id) {
         await urlModel.incrementClicks(cachedEntry.id);
@@ -185,6 +191,7 @@ const redirectUrl = async (req, res) => {
       return res.redirect(cachedEntry.original_url);
     }
 
+    cacheStats.misses += 1;
     console.log("[URL Service] Redis Cache MISS (or cache offline)");
 
     // 2. Redis doesn't have the URL, check MySQL
@@ -290,10 +297,182 @@ const deleteMyLink = async (req, res) => {
   }
 };
 
+const formatAnalyticsLink = (link, totalClicks, baseUrl) => {
+  if (!link) return null;
+  const clicks = Number(link.clicks || 0);
+  const clickShare =
+    totalClicks > 0 ? Number(((clicks / totalClicks) * 100).toFixed(1)) : 0;
+
+  return {
+    id: link.id,
+    short_code: link.short_code,
+    short_url: `${baseUrl}/${link.short_code}`,
+    original_url: link.original_url,
+    clicks,
+    click_share: clickShare,
+    created_at: link.created_at,
+  };
+};
+
+const getMyLinkAnalytics = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const baseUrl = resolveBaseUrl(req);
+    const analytics = await urlModel.getUserAnalytics(userId);
+    const totalClicks = analytics.totalClicks;
+
+    return res.json({
+      totalLinks: analytics.totalLinks,
+      totalClicks,
+      linksCreatedThisMonth: analytics.linksThisMonth,
+      zeroClickCount: analytics.zeroClickLinks.length,
+      mostClickedLink: formatAnalyticsLink(
+        analytics.mostClickedLink,
+        totalClicks,
+        baseUrl,
+      ),
+      leastClickedLink: formatAnalyticsLink(
+        analytics.leastClickedLink,
+        totalClicks,
+        baseUrl,
+      ),
+      topLinks: analytics.topLinks.map((link) =>
+        formatAnalyticsLink(link, totalClicks, baseUrl),
+      ),
+      zeroClickLinks: analytics.zeroClickLinks.map((link) =>
+        formatAnalyticsLink(link, totalClicks, baseUrl),
+      ),
+      recentLinks: analytics.recentLinks.map((link) =>
+        formatAnalyticsLink(link, totalClicks, baseUrl),
+      ),
+      clickShareByLink: analytics.allLinksByClicks.map((link) =>
+        formatAnalyticsLink(link, totalClicks, baseUrl),
+      ),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+const getPlatformUrlAnalytics = async (req, res) => {
+  try {
+    const baseUrl = resolveBaseUrl(req);
+    const data = await urlModel.getPlatformAnalytics();
+    const totalRedirects = data.totalRedirects;
+    const totalCacheLookups = cacheStats.hits + cacheStats.misses;
+    const cacheHitRate =
+      totalCacheLookups > 0
+        ? Number(((cacheStats.hits / totalCacheLookups) * 100).toFixed(1))
+        : 0;
+
+    return res.json({
+      ...data,
+      cacheStats: {
+        redisConnected: Boolean(redisClient && redisClient.isOpen),
+        hits: cacheStats.hits,
+        misses: cacheStats.misses,
+        hitRatePercent: cacheHitRate,
+      },
+      mostPopularLinks: data.mostPopularLinks.map((link) => ({
+        ...formatAnalyticsLink(link, totalRedirects, baseUrl),
+        is_anonymous: link.user_id === null,
+      })),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+const getUsersLinkSummaryAdmin = async (_req, res) => {
+  try {
+    const summary = await urlModel.getUsersLinkSummary();
+    return res.json({ summary });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+const purgeUserCacheAdmin = async (req, res) => {
+  try {
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return res.status(400).json({ message: "Invalid user id" });
+    }
+
+    const codes = await urlModel.getShortCodesByUserId(userId);
+    if (codes.length > 0 && redisClient && redisClient.isOpen) {
+      await Promise.all(
+        codes.map((code) =>
+          redisClient.del(`url:${String(code).trim()}`).catch(() => null),
+        ),
+      );
+    }
+
+    return res.json({ purged: codes.length });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+const getAllLinksAdmin = async (req, res) => {
+  try {
+    const baseUrl = resolveBaseUrl(req);
+    const links = await urlModel.getAllLinksForAdmin(req.query.limit || 100);
+    return res.json({
+      links: links.map((link) => ({
+        id: link.id,
+        short_code: link.short_code,
+        short_url: `${baseUrl}/${link.short_code}`,
+        original_url: link.original_url,
+        clicks: Number(link.clicks || 0),
+        user_id: link.user_id,
+        is_anonymous: link.user_id === null,
+        created_at: link.created_at,
+      })),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+const deleteLinkAdmin = async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ message: "Invalid link id" });
+    }
+
+    const existing = await urlModel.getUrlByIdAdmin(id);
+    if (!existing) {
+      return res.status(404).json({ message: "Link not found" });
+    }
+
+    await urlModel.deleteUrlByIdAdmin(id);
+
+    if (existing.short_code && redisClient && redisClient.isOpen) {
+      try {
+        await redisClient.del(`url:${existing.short_code.trim()}`);
+      } catch (err) {
+        console.warn("[URL Service] Redis DEL error:", err.message);
+      }
+    }
+
+    return res.json({ message: "Link deleted by admin", deletedId: id });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
 module.exports = {
   createShortUrl,
   redirectUrl,
   getMyLinks,
+  getMyLinkAnalytics,
+  getPlatformUrlAnalytics,
+  getUsersLinkSummaryAdmin,
+  purgeUserCacheAdmin,
+  getAllLinksAdmin,
+  deleteLinkAdmin,
   getGlobalClickStats,
   getGlobalUrlStats,
   deleteMyLink,

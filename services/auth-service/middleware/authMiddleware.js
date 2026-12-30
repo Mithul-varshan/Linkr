@@ -1,6 +1,15 @@
 const jwt = require("jsonwebtoken");
 const userModel = require("../models/userModel");
 
+const isAdminEmail = (email) => {
+  if (!email) return false;
+  const allowlist = (process.env.ADMIN_EMAILS || "")
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+  return allowlist.includes(email.trim().toLowerCase());
+};
+
 const protect = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
@@ -18,11 +27,21 @@ const protect = async (req, res, next) => {
       return res.status(401).json({ message: "Not authorized, user not found" });
     }
 
-    req.user = user;
+    req.user = {
+      ...user,
+      role: isAdminEmail(user.email) ? "admin" : user.role || "user",
+    };
     next();
   } catch (err) {
     return res.status(401).json({ message: "Not authorized, invalid token" });
   }
 };
 
-module.exports = { protect };
+const requireAdmin = (req, res, next) => {
+  if (!req.user || req.user.role !== "admin") {
+    return res.status(403).json({ message: "Forbidden: Admin access required" });
+  }
+  return next();
+};
+
+module.exports = { protect, requireAdmin };

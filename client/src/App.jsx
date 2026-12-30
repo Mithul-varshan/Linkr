@@ -74,7 +74,13 @@ function App() {
           signal: controller.signal,
         });
 
-        if (response.ok) return;
+        if (response.ok) {
+          const data = await response.json().catch(() => null);
+          if (data?.user) {
+            setAuthUser(data.user);
+          }
+          return;
+        }
 
         if (response.status === 401) {
           handleAuthExpired();

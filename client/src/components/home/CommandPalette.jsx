@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
+  BarChart3,
   Copy,
   Layers,
   Link2,
@@ -8,6 +9,7 @@ import {
   LogOut,
   Moon,
   Search,
+  ShieldCheck,
   Sparkles,
   Sun,
   UserPlus,
@@ -21,6 +23,7 @@ export default function CommandPalette({
   isDark,
   onToggleTheme,
   isAuthenticated,
+  isAdmin = false,
   onLoginClick,
   onSignupClick,
   onLogout,
@@ -80,6 +83,24 @@ export default function CommandPalette({
         run: () => onNavigateView("vault"),
       },
       {
+        id: "view-analytics",
+        label: "Open Link Analytics",
+        hint: "Top 5, share %, monthly",
+        icon: BarChart3,
+        run: () => onNavigateView("analytics"),
+      },
+      ...(isAdmin
+        ? [
+            {
+              id: "view-admin",
+              label: "Open Admin Platform Analytics",
+              hint: "Platform overview",
+              icon: ShieldCheck,
+              run: () => onNavigateView("admin"),
+            },
+          ]
+        : []),
+      {
         id: "view-flow",
         label: "Explore System Architecture",
         hint: "Gateway, Auth, URL & Redis",
@@ -126,6 +147,7 @@ export default function CommandPalette({
   }, [
     isDark,
     isAuthenticated,
+    isAdmin,
     onNavigateView,
     onFocusComposer,
     onToggleTheme,

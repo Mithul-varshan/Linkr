@@ -2,10 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Activity,
   ArrowUpRight,
+  BarChart3,
   Command,
   Layers,
   Link2,
   Moon,
+  ShieldCheck,
   Sparkles,
   Sun,
   TrendingUp,
@@ -13,6 +15,8 @@ import {
 } from "lucide-react";
 import UrlShortener from "../components/home/UrlShortener";
 import RecentLinks from "../components/home/RecentLinks";
+import AnalyticsDashboard from "../components/home/AnalyticsDashboard";
+import AdminDashboard from "../components/home/AdminDashboard";
 import ThreeBackdrop from "../components/home/ThreeBackdrop";
 import CommandPalette from "../components/home/CommandPalette";
 import ArchitectureFlow from "../components/home/ArchitectureFlow";
@@ -109,32 +113,6 @@ export default function HomePage({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const fetchGlobalStats = useCallback(async () => {
-    try {
-      const [urlsRes, clicksRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/stats/shortened`),
-        fetch(`${API_BASE_URL}/stats/clicks`),
-      ]);
-
-      if (urlsRes.ok) {
-        const urlsData = await urlsRes.json();
-        setTotalShortened(Number(urlsData.totalUrls || 0));
-      } else {
-        setTotalShortened(0);
-      }
-
-      if (clicksRes.ok) {
-        const clicksData = await clicksRes.json();
-        setTotalClicks(Number(clicksData.totalClicks || 0));
-      } else {
-        setTotalClicks(0);
-      }
-    } catch {
-      setTotalShortened((prev) => (prev === null ? 0 : prev));
-      setTotalClicks((prev) => (prev === null ? 0 : prev));
-    }
-  }, []);
-
   useEffect(() => {
     let cancelled = false;
 
@@ -211,8 +189,8 @@ export default function HomePage({
 
   const handleLinkDeleted = useCallback(() => {
     setToastState({ show: true, message: "Link deleted & cache purged" });
-    fetchGlobalStats();
-  }, [fetchGlobalStats]);
+    setRefreshKey((k) => k + 1);
+  }, []);
 
   const handleLinksLoaded = useCallback((loadedLinks, total) => {
     setUserLinks(loadedLinks);
@@ -224,14 +202,42 @@ export default function HomePage({
     return [...userLinks].sort((a, b) => b.clicks - a.clicks)[0];
   }, [userLinks]);
 
+  const isAdmin = isAuthenticated && authUser?.role === "admin";
+
+  const handleAuthSuccessWithRole = useCallback(
+    (payload) => {
+      onAuthSuccess?.(payload);
+      if (payload?.user?.role === "admin") {
+        setActiveView("admin");
+      }
+    },
+    [onAuthSuccess],
+  );
+
   const navItems = [
     { id: "studio", label: "Studio", mobileLabel: "Studio", icon: Sparkles },
     {
       id: "vault",
       label: isAuthenticated ? `Vault (${userLinks.length})` : "Vault",
-      mobileLabel: isAuthenticated ? `Vault (${userLinks.length})` : "Vault",
+      mobileLabel: "Vault",
       icon: Layers,
     },
+    {
+      id: "analytics",
+      label: "Analytics",
+      mobileLabel: "Stats",
+      icon: BarChart3,
+    },
+    ...(isAdmin
+      ? [
+          {
+            id: "admin",
+            label: "Admin",
+            mobileLabel: "Admin",
+            icon: ShieldCheck,
+          },
+        ]
+      : []),
     { id: "architecture", label: "Architecture", mobileLabel: "Trace", icon: Workflow },
   ];
 
@@ -257,6 +263,7 @@ export default function HomePage({
         isDark={isDark}
         onToggleTheme={() => setIsDark((d) => !d)}
         isAuthenticated={isAuthenticated}
+        isAdmin={isAdmin}
         onLoginClick={onLoginClick}
         onSignupClick={onSignupClick}
         onLogout={onLogout}
@@ -271,7 +278,7 @@ export default function HomePage({
         isDark={isDark}
         onClose={onCloseModal}
         onSwitchToSignup={onSignupClick}
-        onSuccess={onAuthSuccess}
+        onSuccess={handleAuthSuccessWithRole}
       />
 
       <SignupModel
@@ -279,7 +286,7 @@ export default function HomePage({
         isDark={isDark}
         onClose={onCloseModal}
         onSwitchToLogin={onLoginClick}
-        onSuccess={onAuthSuccess}
+        onSuccess={handleAuthSuccessWithRole}
       />
 
       {/* Floating Top Command Rail */}
@@ -408,6 +415,11 @@ export default function HomePage({
               </>
             ) : (
               <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                {isAdmin && (
+                  <span className="rounded-lg border border-[#FF4D00]/40 bg-[#FF4D00]/15 px-2 py-1 font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#FF4D00]">
+                    ADMIN
+                  </span>
+                )}
                 <span
                   className={`hidden max-w-[140px] truncate rounded-xl border px-2.5 py-1.5 font-mono-tech text-[11px] sm:inline-block ${
                     isDark
@@ -438,10 +450,12 @@ export default function HomePage({
       {/* Mobile Floating Bottom App Dock */}
       <nav
         aria-label="Mobile workspace navigation"
-        className="fixed bottom-3.5 left-1/2 z-40 w-[calc(100%-1.5rem)] max-w-sm -translate-x-1/2 md:hidden"
+        className="fixed bottom-3.5 left-1/2 z-40 w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 md:hidden"
       >
         <div
-          className={`grid grid-cols-3 gap-1 rounded-2xl border p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.28)] backdrop-blur-2xl ${
+          className={`grid gap-1 rounded-2xl border p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.28)] backdrop-blur-2xl ${
+            isAdmin ? "grid-cols-5" : "grid-cols-4"
+          } ${
             isDark
               ? "border-zinc-800 bg-zinc-950/90"
               : "border-stone-300/90 bg-white/90"
@@ -455,7 +469,7 @@ export default function HomePage({
                 key={item.id}
                 type="button"
                 onClick={() => setActiveView(item.id)}
-                className={`flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition-all ${
+                className={`flex min-h-[44px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-semibold transition-all ${
                   active
                     ? "bg-[#FF4D00] text-white shadow-[0_6px_16px_rgba(255,77,0,0.3)]"
                     : isDark
@@ -463,7 +477,7 @@ export default function HomePage({
                       : "text-zinc-600 active:bg-stone-100"
                 }`}
               >
-                <Icon size={14} className="shrink-0" />
+                <Icon size={13} className="shrink-0" />
                 <span className="truncate">{item.mobileLabel}</span>
               </button>
             );
@@ -473,7 +487,7 @@ export default function HomePage({
 
       {/* Main Workspace Stage */}
       <div className="relative z-10 mx-auto w-full max-w-7xl px-3 py-4 sm:px-6 sm:py-8">
-        {activeView === "studio" && (
+        {(activeView === "studio" || (activeView === "admin" && !isAdmin)) && (
           <div className="space-y-4 sm:space-y-5">
             {/* Top Bento Row: Link Forge (7 cols) + Obsidian Telemetry Card (5 cols) */}
             <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
@@ -598,6 +612,32 @@ export default function HomePage({
             onLinksLoaded={handleLinksLoaded}
             onLinkDeleted={handleLinkDeleted}
             compact={false}
+          />
+        )}
+
+        {activeView === "analytics" && (
+          <AnalyticsDashboard
+            isDark={isDark}
+            isAuthenticated={isAuthenticated}
+            token={authToken}
+            refreshKey={refreshKey}
+            onCopy={handleCopy}
+            onAuthExpired={onAuthExpired}
+            onLoginClick={onLoginClick}
+            onSignupClick={onSignupClick}
+          />
+        )}
+
+        {activeView === "admin" && isAdmin && (
+          <AdminDashboard
+            isDark={isDark}
+            isAuthenticated={isAuthenticated}
+            token={authToken}
+            currentUserId={authUser?.id}
+            refreshKey={refreshKey}
+            onCopy={handleCopy}
+            onNotify={(message) => setToastState({ show: true, message })}
+            onAuthExpired={onAuthExpired}
           />
         )}
 
