@@ -8,13 +8,13 @@ const createShortUrl = async (originalUrl, shortCode, userId) => {
 };
 
 const getUrlByCode = async (code) => {
-  const sql = "select * from urls where TRIM(short_code) = TRIM(?)";
+  const sql = "select * from urls where short_code = ? limit 1";
   const [rows] = await db.execute(sql, [code]);
   return rows;
 };
 
 const codeExists = async (code) => {
-  const sql = "select id from urls where TRIM(short_code) = TRIM(?) limit 1";
+  const sql = "select id from urls where short_code = ? limit 1";
   const [rows] = await db.execute(sql, [code]);
   return rows.length > 0;
 };
@@ -64,7 +64,7 @@ const incrementClicks = async (id) => {
 };
 
 const incrementClicksByCode = async (code) => {
-  const sql = "UPDATE urls SET clicks = clicks + 1 WHERE TRIM(short_code) = TRIM(?)";
+  const sql = "UPDATE urls SET clicks = clicks + 1 WHERE short_code = ?";
   const [result] = await db.execute(sql, [code]);
   return result;
 };

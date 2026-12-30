@@ -57,6 +57,19 @@ const parseCachedEntry = (rawValue) => {
   return { id: null, original_url: rawValue };
 };
 
+const RESERVED_SLUGS = new Set([
+  "health",
+  "shorten",
+  "my-links",
+  "stats",
+  "auth",
+  "api",
+]);
+const MAX_RANDOM_CODE_ATTEMPTS = 5;
+
+const isDuplicateEntryError = (err) =>
+  err?.code === "ER_DUP_ENTRY" || err?.errno === 1062;
+
 const createShortUrl = async (req, res) => {
   try {
     const { original_url, custom_code } = req.body;
@@ -72,44 +85,77 @@ const createShortUrl = async (req, res) => {
       });
     }
 
-    let shortCode = custom_code?.trim() || "";
+    const userId = req.user?.id || null;
+    const customSlug = typeof custom_code === "string" ? custom_code.trim() : "";
+    let shortCode = "";
 
-    // Validate custom code if provided
-    if (shortCode) {
-      if (shortCode.length < 3 || shortCode.length > 50) {
+    if (customSlug) {
+      if (customSlug.length < 3 || customSlug.length > 50) {
         return res
           .status(400)
           .json({ message: "Custom code must be 3-50 characters long" });
       }
-      if (!/^[a-zA-Z0-9_-]+$/.test(shortCode)) {
+      if (!/^[a-zA-Z0-9_-]+$/.test(customSlug)) {
         return res.status(400).json({
           message:
             "Custom code can only contain letters, numbers, hyphens, and underscores",
         });
       }
+      if (RESERVED_SLUGS.has(customSlug.toLowerCase())) {
+        return res
+          .status(400)
+          .json({ message: "This custom code is reserved" });
+      }
 
-      // Check if code already exists
-      const exists = await urlModel.codeExists(shortCode);
+      const exists = await urlModel.codeExists(customSlug);
       if (exists) {
         return res
           .status(409)
           .json({ message: "This custom code is already taken" });
       }
-    } else {
-      // Generate random code if no custom code provided
-      shortCode = generateCode();
-    }
 
-    const userId = req.user?.id || null;
-    await urlModel.createShortUrl(originalUrl, shortCode, userId);
+      try {
+        await urlModel.createShortUrl(originalUrl, customSlug, userId);
+        shortCode = customSlug;
+      } catch (insertErr) {
+        if (isDuplicateEntryError(insertErr)) {
+          return res
+            .status(409)
+            .json({ message: "This custom code is already taken" });
+        }
+        throw insertErr;
+      }
+    } else {
+      for (let attempt = 0; attempt < MAX_RANDOM_CODE_ATTEMPTS; attempt += 1) {
+        const candidate = generateCode();
+        if (RESERVED_SLUGS.has(candidate.toLowerCase())) continue;
+
+        try {
+          await urlModel.createShortUrl(originalUrl, candidate, userId);
+          shortCode = candidate;
+          break;
+        } catch (insertErr) {
+          if (isDuplicateEntryError(insertErr)) {
+            continue;
+          }
+          throw insertErr;
+        }
+      }
+
+      if (!shortCode) {
+        return res.status(503).json({
+          message: "Unable to allocate a unique short code. Please try again.",
+        });
+      }
+    }
 
     const baseUrl = resolveBaseUrl(req);
 
-    res.json({
+    return res.json({
       short_url: `${baseUrl}/${shortCode}`,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 };
 
