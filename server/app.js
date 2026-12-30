@@ -44,19 +44,22 @@ if (process.env.AUTH_SERVICE_URL) {
   app.use("/auth", authRoutes);
 }
 
-const pingDownstreamService = async (baseUrl) => {
+const pingDownstreamService = async (baseUrl, checkDb = false) => {
   if (!baseUrl) {
     return { mode: "internal", status: "alive" };
   }
 
-  const targetUrl = `${baseUrl.replace(/\/+$/, "")}/health`;
+  const suffix = checkDb ? "/health?db=1" : "/health";
+  const targetUrl = `${baseUrl.replace(/\/+$/, "")}${suffix}`;
   const startedAt = Date.now();
 
   try {
     const response = await fetch(targetUrl, {
       method: "GET",
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(30000),
     });
+
+    const body = await response.json().catch(() => null);
 
     return {
       mode: "proxy",
@@ -64,6 +67,8 @@ const pingDownstreamService = async (baseUrl) => {
       status: response.ok ? "alive" : "unhealthy",
       statusCode: response.status,
       latencyMs: Date.now() - startedAt,
+      ...(body?.database ? { database: body.database } : {}),
+      ...(body?.dbError ? { dbError: body.dbError } : {}),
     };
   } catch (err) {
     return {
@@ -78,9 +83,10 @@ const pingDownstreamService = async (baseUrl) => {
 
 // Render keep-alive health check (pings downstream microservices too)
 app.get("/health", async (req, res) => {
+  const checkDb = req.query.db === "1";
   const [authHealth, urlHealth] = await Promise.all([
-    pingDownstreamService(process.env.AUTH_SERVICE_URL),
-    pingDownstreamService(process.env.URL_SERVICE_URL),
+    pingDownstreamService(process.env.AUTH_SERVICE_URL, checkDb),
+    pingDownstreamService(process.env.URL_SERVICE_URL, false),
   ]);
 
   const allHealthy =
